@@ -222,9 +222,16 @@ To use custom SSL certificates
 - in the PEM (base64) format to that subdirectory. Use the following names:
 - cert.pem, fullchain.pem, privkey.pem
 
-To use plain HTTP, edit the contents of the docker-compose.yaml:
+## Running over HTTP by IP for testing
 
-- Comment out the certbot: section
-- Uncomment the port 80 forwarding
-- Set the environment variable in the .env file: PROTOCOL=http
+HTTPS with Let's Encrypt remains the default setup. Use this temporary mode only when testing without a DNS name or when Let's Encrypt is rate-limited.
+
+1. In `.env`, set `BASE_DOMAIN` to the IP address used to open HMDM. If the server is behind NAT, set `LOCAL_IP` to its private address.
+2. Set `PROTOCOL=http` and `HTTPS_LETSENCRYPT=false`.
+3. In `docker-compose.yaml`, comment out the entire `certbot` service.
+4. In the `hmdm` service, replace `443:8443` with `80:8080` and remove the `depends_on` entry for `certbot`.
+5. In the `postgresql` service, remove or comment out the `5432:5432` port mapping. The application connects to PostgreSQL over the internal Compose network.
+6. Start or recreate the services with `docker compose up -d`, then open `http://<server-ip>/`.
+
+To return to the default HTTPS setup, restore `PROTOCOL=https`, `HTTPS_LETSENCRYPT=true`, the `443:8443` mapping, the Certbot service and the HMDM dependency on it. Keep the database and application-data volumes when recreating containers; do not use `docker compose down -v`.
 

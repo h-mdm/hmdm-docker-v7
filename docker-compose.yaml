@@ -1,57 +1,92 @@
-version: '3'
+#version: '3'
 
 services:
 
-  # To use custom SSL certificates:
-  # 1. Comment out the whole certbot: section
-  # 2. Create the subdirectory ./volumes/letsencrypt/live/your-domain.com/
-  # 3. Copy the private key, certificate, and full certificate chain 
-  # in the PEM (base64) format to that subdirectory. Use the following names:
-  # cert.pem, fullchain.pem, privkey.pem
+  # Default: HTTPS with Let's Encrypt.
   #
-  # To use plain HTTP:
-  # 1. Comment out the certbot: section
-  # 2. Uncomment the port 80 forwarding
-  # 3. Set the environment variable in the .env file: PROTOCOL=http
-  # 
+  # To use custom SSL certificates:
+  # 1. Set HTTPS_LETSENCRYPT=false in .env.
+  # 2. Set HTTPS_CERT_PATH=/etc/letsencrypt/live/your-domain.com in .env.
+  # 3. Comment out the entire certbot service below, from "certbot:" through "command:".
+  # 4. Remove the certbot entry from hmdm.depends_on below.
+  # 5. Create ./volumes/letsencrypt/live/your-domain.com/ on the host.
+  # 6. Copy cert.pem, fullchain.pem, and privkey.pem to that directory.
+  #
+  # To use plain HTTP temporarily for IP-based testing:
+  # 1. Set PROTOCOL=http and HTTPS_LETSENCRYPT=false in .env.
+  # 2. Comment out the entire certbot service below, from "certbot:" through "command:".
+  # 3. Remove the certbot entry from hmdm.depends_on below.
+  # 4. In hmdm.ports, comment out 443:8443 and uncomment 80:8080.
+  # 5. Start the services with: docker compose up -d
+  #
+  # Do not publish PostgreSQL port 5432 to the host.
+  # To enable host access temporarily, uncomment the ports block in the postgresql service.
   certbot:
     image: certbot/certbot:v5.8.0
     volumes:
       - ./volumes/letsencrypt:/etc/letsencrypt
-    ports: 
+    ports:
       - 80:80
-    entrypoint: "certbot certonly --non-interactive --agree-tos -m ${ADMIN_EMAIL} --standalone -d ${BASE_DOMAIN}"
+    environment:
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      BASE_DOMAIN: ${BASE_DOMAIN}
+      PROTOCOL: ${PROTOCOL}
+      HTTPS_LETSENCRYPT: ${HTTPS_LETSENCRYPT}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'if [ "$${PROTOCOL}" = https ] && [ "$${HTTPS_LETSENCRYPT}" = true ]; then exec certbot certonly --non-interactive --agree-tos -m "$${ADMIN_EMAIL}" --standalone -d "$${BASE_DOMAIN}"; fi'
 
   postgresql:
     image: postgres:16-alpine
-    ports:
-      - 5432:5432
+    # PostgreSQL is accessed by hmdm through the internal Compose network.
+    # Do not publish port 5432 to the host.
+    # If a module outside the Compose network must access PostgreSQL,
+    # uncomment the following block and restrict access with firewall rules:
+    # ports:
+    #   - 5432:5432
     environment:
       POSTGRES_USER: ${SQL_USER}
       POSTGRES_PASSWORD: ${SQL_PASS}
       POSTGRES_DB: ${SQL_BASE}
-    volumes: 
+    volumes:
       - ./volumes/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
 
   hmdm:
-    image: headwindmdm/hmdm:7.0.3
+    image: ${HMDM_IMAGE}
+    pull_policy: always
     ports:
-      # Uncomment this port forwarding if you want to use plain HTTP instead of HTTPS
-      #- 80:8080
+      # HTTPS is the default.
       - 443:8443
+      # For temporary HTTP/IP testing, comment out 443:8443 above
+      # and uncomment the following mapping.
+      # - 80:8080
       - 31000:31000
     volumes:
       - ./volumes/work:/usr/local/tomcat/work
       - ./volumes/letsencrypt:/etc/letsencrypt
       - ./volumes/hmdm-config:/usr/local/tomcat/conf/Catalina/localhost
       - ./volumes/webapps:/usr/local/tomcat/webapps
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      # For custom SSL certificates or HTTP/IP testing, comment out both lines below.
+      certbot:
+        condition: service_completed_successfully
     environment:
       SQL_HOST: postgresql
+      SQL_PORT: ${SQL_PORT}
       SQL_USER: ${SQL_USER}
       SQL_BASE: ${SQL_BASE}
       SQL_PASS: ${SQL_PASS}
       BASE_DOMAIN: ${BASE_DOMAIN}
       LOCAL_IP: ${LOCAL_IP}
+      FORCE_RECONFIGURE: ${FORCE_RECONFIGURE}
       PROTOCOL: ${PROTOCOL}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       SHARED_SECRET: ${SHARED_SECRET}
@@ -59,5 +94,8 @@ services:
       DOWNLOAD_CREDENTIALS: ${DOWNLOAD_CREDENTIALS}
       HMDM_URL: ${HMDM_URL}
       CLIENT_VERSION: ${CLIENT_VERSION}
-      FORCE_RECONFIGURE: ${FORCE_RECONFIGURE}
-
+      HTTPS_LETSENCRYPT: ${HTTPS_LETSENCRYPT}
+      HTTPS_CERT_PATH: ${HTTPS_CERT_PATH}
+      HTTPS_CERT: ${HTTPS_CERT}
+      HTTPS_FULLCHAIN: ${HTTPS_FULLCHAIN}
+      HTTPS_PRIVKEY: ${HTTPS_PRIVKEY}
