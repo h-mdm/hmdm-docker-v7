@@ -1,6 +1,4 @@
-update-web-app-docker.sh
 reset-hmdm.sh
 .env
 .vscode/
-/server.xml
 volumes/*

@@ -235,3 +235,63 @@ HTTPS with Let's Encrypt remains the default setup. Use this temporary mode only
 
 To return to the default HTTPS setup, restore `PROTOCOL=https`, `HTTPS_LETSENCRYPT=true`, the `443:8443` mapping, the Certbot service and the HMDM dependency on it. Keep the database and application-data volumes when recreating containers; do not use `docker compose down -v`.
 
+
+
+
+# Headwind MDM V7 Community Docker image
+
+This project contains the complete V7 runtime image and the Compose files for a clean Ubuntu 24.04 installation. The WAR and APK files are supplied separately and are not compiled into this image.
+
+## Building the image locally
+
+Build the image directly from this directory:
+
+```sh
+docker build -t freepoint360/hmdm:7.04.5.02-ubuntu24-tomcat11 .
+```
+
+The Dockerfile builds Ubuntu 24.04, installs Java 21 and Tomcat 11, and copies the V7 libraries and runtime templates from this directory. It does not require the previously published `7.04.5.01` image or access to Docker Hub for the HMDM base image.
+
+## Installation
+
+Install Docker and Docker Compose V2 on Ubuntu 24.04, then copy this directory to `/opt/hmdm-docker`:
+
+```sh
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2
+sudo systemctl enable --now docker
+
+docker compose version
+cp .env.example .env
+```
+
+Set `HMDM_IMAGE`, `BASE_DOMAIN`, database values, `SHARED_SECRET`, and `HMDM_URL` in `.env`. `HMDM_URL` must point to the already-built Community V7 WAR. Keep `HMDM_VARIANT=os` and leave `DOWNLOAD_CREDENTIALS` empty for Community.
+
+To upgrade an existing Community installation to Premium, update `SHARED_SECRET`, set `HMDM_VARIANT=master`, set the supplied `DOWNLOAD_CREDENTIALS` and Premium `HMDM_URL`, set `FORCE_RECONFIGURE=true`, then recreate the containers. The PostgreSQL and application-data volumes must be retained. Set `FORCE_RECONFIGURE=false` after the upgrade and restart the containers.
+
+Start the services:
+
+```sh
+docker compose up -d
+```
+
+Follow the application log:
+
+```sh
+docker compose logs -f hmdm
+```
+
+The PostgreSQL data and application data are stored under `volumes/`. Do not use `docker-compose down -v` when the data must be retained.
+
+## Running over HTTP by IP for testing
+
+HTTPS with Let's Encrypt is the default configuration. Use the following temporary changes only when testing without a DNS name or when Let's Encrypt is rate-limited.
+
+1. In `.env`, set `BASE_DOMAIN` to the IP address used to open HMDM. If the server is behind NAT, set `LOCAL_IP` to the server's private address.
+2. Set `PROTOCOL=http` and `HTTPS_LETSENCRYPT=false`.
+3. In `docker-compose.yaml`, comment out the entire `certbot` service.
+4. In the `hmdm` service, replace `443:8443` with `80:8080` and make sure it has no `depends_on` entry for `certbot`.
+5. In the `postgresql` service, remove or comment out the host port mapping `5432:5432`. HMDM still reaches PostgreSQL through the internal Compose network.
+6. Start or recreate the services with `docker compose up -d` and open `http://<server-ip>/`.
+
+After the test, restore `PROTOCOL=https`, `HTTPS_LETSENCRYPT=true`, the HTTPS port mapping, the `certbot` service and its dependency before returning to the default HTTPS setup. Do not run `docker compose down -v` when existing database or application data must be retained.

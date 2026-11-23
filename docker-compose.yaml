@@ -59,7 +59,7 @@ services:
 
   hmdm:
     image: ${HMDM_IMAGE}
-    pull_policy: always
+    pull_policy: missing
     ports:
       # HTTPS is the default.
       - 443:8443
@@ -87,6 +87,7 @@ services:
       BASE_DOMAIN: ${BASE_DOMAIN}
       LOCAL_IP: ${LOCAL_IP}
       FORCE_RECONFIGURE: ${FORCE_RECONFIGURE}
+      INSTALL_LANGUAGE: ${INSTALL_LANGUAGE}
       PROTOCOL: ${PROTOCOL}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       SHARED_SECRET: ${SHARED_SECRET}

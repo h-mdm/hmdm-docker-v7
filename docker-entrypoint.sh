@@ -10,20 +10,30 @@ BASE_DIR=${TOMCAT_DIR}/work
 CACHE_DIR=${BASE_DIR}/cache
 WEBAPPS_DIR=${TOMCAT_DIR}/webapps
 CONFIG_DIR=${TOMCAT_DIR}/conf/Catalina/localhost
+FORCE_RECONFIGURE=${FORCE_RECONFIGURE:-}
+INSTALL_LANGUAGE=${INSTALL_LANGUAGE:-en}
 WAR_NAME=$(basename "${HMDM_URL%%\?*}")
 CACHED_WAR=${CACHE_DIR}/${WAR_NAME}
 INSTALLED_WAR=${WEBAPPS_DIR}/ROOT.war
 INSTALLED_ROOT=${WEBAPPS_DIR}/ROOT
 
-mkdir -p "${CACHE_DIR}" "${BASE_DIR}/files" "${BASE_DIR}/plugins" "${BASE_DIR}/logs" "${BASE_DIR}/emails" "${CONFIG_DIR}" "${TOMCAT_DIR}/ssl"
+if [ "${INSTALL_LANGUAGE}" != ru ]; then
+    INSTALL_LANGUAGE=en
+fi
 
-if [ -n "${LOCAL_IP}" ]; then
-    if ! grep -q "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts || [ "${FORCE_RECONFIGURE:-}" = true ]; then
+mkdir -p "${CACHE_DIR}" "${BASE_DIR}/files" "${BASE_DIR}/plugins" "${BASE_DIR}/logs" "${CONFIG_DIR}" "${TOMCAT_DIR}/ssl"
+
+if [ -n "${LOCAL_IP:-}" ]; then
+    if ! grep -q "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts || [ "${FORCE_RECONFIGURE}" = true ]; then
         HOSTS_TMP=/etc/hosts.tmp
-        grep -v "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts > "${HOSTS_TMP}"
+        grep -v "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts > "${HOSTS_TMP}" || true
         printf '%s %s\n' "${LOCAL_IP}" "${BASE_DOMAIN}" >> "${HOSTS_TMP}"
         mv "${HOSTS_TMP}" /etc/hosts
     fi
+fi
+
+if [ "${FORCE_RECONFIGURE}" = true ] && [ -f "${CACHED_WAR}" ]; then
+    rm -f "${CACHED_WAR}"
 fi
 
 if [ ! -f "${CACHED_WAR}" ]; then
@@ -36,7 +46,7 @@ if [ ! -f "${CACHED_WAR}" ]; then
     fi
 fi
 
-if [ ! -f "${INSTALLED_WAR}" ] || ! cmp -s "${CACHED_WAR}" "${INSTALLED_WAR}"; then
+if [ ! -f "${INSTALLED_WAR}" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
     rm -rf "${INSTALLED_ROOT}"
     install -o tomcat -g tomcat -m 0644 "${CACHED_WAR}" "${INSTALLED_WAR}"
 fi
@@ -47,16 +57,17 @@ if [ -d /opt/hmdm/lib ]; then
     done
 fi
 
-if [ ! -f "${BASE_DIR}/log4j-hmdm.xml" ]; then
+if [ ! -f "${BASE_DIR}/log4j-hmdm.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
     install -o tomcat -g tomcat -m 0644 /opt/hmdm/templates/conf/log4j_template.xml "${BASE_DIR}/log4j-hmdm.xml"
 fi
 
-if [ ! -d "${BASE_DIR}/emails/en" ]; then
-    cp -R /opt/hmdm/templates/emails/. "${BASE_DIR}/emails/"
+if [ ! -f "${BASE_DIR}/emails/en/recovery_body.txt" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
+    rm -rf "${BASE_DIR}/emails"
+    cp -R /opt/hmdm/templates/emails "${BASE_DIR}/emails"
     chown -R tomcat:tomcat "${BASE_DIR}/emails"
 fi
 
-if [ ! -f "${CONFIG_DIR}/ROOT.xml" ]; then
+if [ ! -f "${CONFIG_DIR}/ROOT.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
     sed \
         -e "s|_SQL_HOST_|${SQL_HOST}|g" \
         -e "s|_SQL_PORT_|${SQL_PORT}|g" \
@@ -85,7 +96,9 @@ if [ "${PROTOCOL}" = https ]; then
     else
         CERT_PATH=${HTTPS_CERT_PATH}
     fi
-    if [ ! -f "${CERT_PATH}/${HTTPS_PRIVKEY}" ] || [ ! -f "${CERT_PATH}/${HTTPS_CERT}" ]; then
+    if [ ! -f "${CERT_PATH}/${HTTPS_PRIVKEY}" ] \
+        || [ ! -f "${CERT_PATH}/${HTTPS_CERT}" ] \
+        || [ ! -f "${CERT_PATH}/${HTTPS_FULLCHAIN}" ]; then
         echo "HTTPS certificate files are missing in ${CERT_PATH}" >&2
         exit 1
     fi
@@ -93,7 +106,7 @@ if [ "${PROTOCOL}" = https ]; then
         -out "${TOMCAT_DIR}/ssl/hmdm.p12" \
         -inkey "${CERT_PATH}/${HTTPS_PRIVKEY}" \
         -in "${CERT_PATH}/${HTTPS_CERT}" \
-        ${HTTPS_FULLCHAIN:+-certfile "${CERT_PATH}/${HTTPS_FULLCHAIN}"} \
+        -certfile "${CERT_PATH}/${HTTPS_FULLCHAIN}" \
         -passout pass:123456
     keytool -importkeystore -noprompt \
         -destkeystore "${TOMCAT_DIR}/ssl/hmdm.jks" \
@@ -109,17 +122,17 @@ until PGPASSWORD="${SQL_PASS}" psql \
     sleep 5
 done
 
-if [ ! -f "${BASE_DIR}/init.sql" ]; then
+if [ ! -f "${BASE_DIR}/init.sql" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
     INIT_SQL_TMP=${BASE_DIR}/init.sql.tmp
     sed \
         -e "s|_ADMIN_EMAIL_|${ADMIN_EMAIL}|g" \
         -e "s|_HMDM_VERSION_|${CLIENT_VERSION}|g" \
         -e "s|_HMDM_VARIANT_|${HMDM_VARIANT}|g" \
-        /opt/hmdm/templates/sql/hmdm_init.en.sql > "${INIT_SQL_TMP}"
+        "/opt/hmdm/templates/sql/hmdm_init.${INSTALL_LANGUAGE}.sql" > "${INIT_SQL_TMP}"
 
     grep -oE "https://h-mdm.com/files/[^' ),]+" "${INIT_SQL_TMP}" | sort -u | while IFS= read -r APK_URL; do
         APK_NAME=${APK_URL##*/}
-        if [ ! -f "${BASE_DIR}/files/${APK_NAME}" ]; then
+        if [ ! -f "${BASE_DIR}/files/${APK_NAME}" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
             wget "${APK_URL}" -O "${BASE_DIR}/files/${APK_NAME}"
         fi
     done
