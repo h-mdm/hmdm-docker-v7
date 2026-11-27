@@ -2,39 +2,30 @@
 
 services:
 
-  # Default: HTTPS with Let's Encrypt.
-  #
-  # To use custom SSL certificates:
-  # 1. Set HTTPS_LETSENCRYPT=false in .env.
-  # 2. Set HTTPS_CERT_PATH=/etc/letsencrypt/live/your-domain.com in .env.
-  # 3. Comment out the entire certbot service below, from "certbot:" through "command:".
-  # 4. Remove the certbot entry from hmdm.depends_on below.
-  # 5. Create ./volumes/letsencrypt/live/your-domain.com/ on the host.
-  # 6. Copy cert.pem, fullchain.pem, and privkey.pem to that directory.
-  #
-  # To use plain HTTP temporarily for IP-based testing:
-  # 1. Set PROTOCOL=http and HTTPS_LETSENCRYPT=false in .env.
-  # 2. Comment out the entire certbot service below, from "certbot:" through "command:".
-  # 3. Remove the certbot entry from hmdm.depends_on below.
-  # 4. In hmdm.ports, comment out 443:8443 and uncomment 80:8080.
-  # 5. Start the services with: docker compose up -d
+  # Configure the selected mode in .env. The regular command
+  # "docker compose up -d" is used for both new installations and migrations:
+  # - Let's Encrypt: CERT_MODE=letsencrypt, PROTOCOL=https,
+  #   HMDM_PORT=443, HMDM_CONTAINER_PORT=8443, HTTPS_LETSENCRYPT=true.
+  # - Custom certificate: CERT_MODE=custom, PROTOCOL=https,
+  #   HMDM_PORT=443, HMDM_CONTAINER_PORT=8443, HTTPS_LETSENCRYPT=false,
+  #   and set HTTPS_CERT_PATH and the certificate filenames.
+  # - HTTP by local IP: CERT_MODE=http, PROTOCOL=http,
+  #   HMDM_PORT=80, HMDM_CONTAINER_PORT=8080.
   #
   # Do not publish PostgreSQL port 5432 to the host.
   # To enable host access temporarily, uncomment the ports block in the postgresql service.
   certbot:
     image: certbot/certbot:v5.8.0
+    network_mode: host
     volumes:
       - ./volumes/letsencrypt:/etc/letsencrypt
-    ports:
-      - 80:80
     environment:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       BASE_DOMAIN: ${BASE_DOMAIN}
-      PROTOCOL: ${PROTOCOL}
-      HTTPS_LETSENCRYPT: ${HTTPS_LETSENCRYPT}
+      CERT_MODE: ${CERT_MODE}
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'if [ "$${PROTOCOL}" = https ] && [ "$${HTTPS_LETSENCRYPT}" = true ]; then exec certbot certonly --non-interactive --agree-tos -m "$${ADMIN_EMAIL}" --standalone -d "$${BASE_DOMAIN}"; fi'
+      - 'if [ "$${CERT_MODE}" != "letsencrypt" ]; then exit 0; fi; exec certbot certonly --non-interactive --agree-tos --keep-until-expiring -m "$${ADMIN_EMAIL}" --standalone -d "$${BASE_DOMAIN}"'
 
   postgresql:
     image: postgres:16-alpine
@@ -61,11 +52,7 @@ services:
     image: ${HMDM_IMAGE}
     pull_policy: missing
     ports:
-      # HTTPS is the default.
-      - 443:8443
-      # For temporary HTTP/IP testing, comment out 443:8443 above
-      # and uncomment the following mapping.
-      # - 80:8080
+      - ${HMDM_PORT:-443}:${HMDM_CONTAINER_PORT:-8443}
       - 31000:31000
     volumes:
       - ./volumes/work:/usr/local/tomcat/work
@@ -75,7 +62,6 @@ services:
     depends_on:
       postgresql:
         condition: service_healthy
-      # For custom SSL certificates or HTTP/IP testing, comment out both lines below.
       certbot:
         condition: service_completed_successfully
     environment:
@@ -89,12 +75,14 @@ services:
       FORCE_RECONFIGURE: ${FORCE_RECONFIGURE}
       INSTALL_LANGUAGE: ${INSTALL_LANGUAGE}
       PROTOCOL: ${PROTOCOL}
+      HMDM_PORT: ${HMDM_PORT:-443}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       SHARED_SECRET: ${SHARED_SECRET}
       HMDM_VARIANT: ${HMDM_VARIANT}
       DOWNLOAD_CREDENTIALS: ${DOWNLOAD_CREDENTIALS}
       HMDM_URL: ${HMDM_URL}
       CLIENT_VERSION: ${CLIENT_VERSION}
+      CERT_MODE: ${CERT_MODE}
       HTTPS_LETSENCRYPT: ${HTTPS_LETSENCRYPT}
       HTTPS_CERT_PATH: ${HTTPS_CERT_PATH}
       HTTPS_CERT: ${HTTPS_CERT}
