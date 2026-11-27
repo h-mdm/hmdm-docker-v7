@@ -36,6 +36,20 @@ if [ "${FORCE_RECONFIGURE}" = true ] && [ -f "${CACHED_WAR}" ]; then
     rm -f "${CACHED_WAR}"
 fi
 
+WEB_UPDATE_APPLIED=
+UPDATE_MANIFEST=${BASE_DIR}/files/hmdm_web_update_manifest.txt
+if [ -f "${UPDATE_MANIFEST}" ]; then
+    UPDATE_WAR=$(cat "${UPDATE_MANIFEST}")
+    if [ ! -f "${UPDATE_WAR}" ]; then
+        echo "${UPDATE_WAR} is not found." >&2
+        exit 1
+    fi
+    rm -rf "${INSTALLED_ROOT}"
+    install -o tomcat -g tomcat -m 0644 "${UPDATE_WAR}" "${INSTALLED_WAR}"
+    rm -f "${UPDATE_WAR}" "${UPDATE_MANIFEST}"
+    WEB_UPDATE_APPLIED=true
+fi
+
 if [ ! -f "${CACHED_WAR}" ]; then
     if [ -n "${DOWNLOAD_CREDENTIALS}" ]; then
         # DOWNLOAD_CREDENTIALS retains the V5 command-line format for compatibility.
@@ -46,7 +60,7 @@ if [ ! -f "${CACHED_WAR}" ]; then
     fi
 fi
 
-if [ ! -f "${INSTALLED_WAR}" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
+if [ -z "${WEB_UPDATE_APPLIED}" ] && { [ ! -f "${INSTALLED_WAR}" ] || [ "${FORCE_RECONFIGURE}" = true ]; }; then
     rm -rf "${INSTALLED_ROOT}"
     install -o tomcat -g tomcat -m 0644 "${CACHED_WAR}" "${INSTALLED_WAR}"
 fi

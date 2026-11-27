@@ -77,8 +77,9 @@ COPY --chown=root:root lib/ /opt/hmdm/lib/
 COPY templates/ /opt/hmdm/templates/
 COPY server.xml /usr/local/tomcat/conf/server.xml
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY update-web-app-docker.sh /opt/hmdm/update-web-app-docker.sh
 
-RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
+RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh /opt/hmdm/update-web-app-docker.sh \
     && chown -R tomcat:tomcat /opt/hmdm /usr/local/tomcat
 
 EXPOSE 8080 8443 31000
