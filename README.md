@@ -187,6 +187,23 @@ HTTPS_LETSENCRYPT=true
 
 Set `ADMIN_EMAIL` and `BASE_DOMAIN` to valid values. Certbot runs in a container and stores certificates in `volumes/letsencrypt`. The Compose configuration uses `--keep-until-expiring`, so an existing valid certificate is not unnecessarily replaced.
 
+For Let's Encrypt standalone certificate issuance, host port 80 must be
+available. Stop nginx, Apache, or any other HTTP service that is listening on
+port 80 before starting the Compose stack. These services can be started again
+after Certbot obtains or renews the certificate.
+
+Check whether port 80 is occupied:
+
+```bash
+sudo ss -ltnp | grep ':80 '
+```
+
+If the command returns a listening process, stop that service before running:
+
+```bash
+docker compose up -d
+```
+
 ### Custom certificate
 
 ```env
