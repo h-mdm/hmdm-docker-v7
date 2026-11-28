@@ -77,8 +77,8 @@
 <!-- These are the customer email templates
      Email paths may contain _LANGUAGE_ replaced to a two-letter language
      The default language is en -->
-    <Parameter name="email.recovery.subj" value="/usr/local/tomcat/work/emails/en/recovery_subj.txt"/>
-    <Parameter name="email.recovery.body" value="/usr/local/tomcat/work/emails/en/recovery_body.txt"/>
+    <Parameter name="email.recovery.subj" value="/usr/local/tomcat/work/emails/_LANGUAGE_/recovery_subj.txt"/>
+    <Parameter name="email.recovery.body" value="/usr/local/tomcat/work/emails/_LANGUAGE_/recovery_body.txt"/>
 
     <!-- IP filters for devices and web panel UI users, comma-separated networks or single IPs -->
 <!--    <Parameter name="device.allowed.address" value='192.168.0.0/16,10.0.0.0/24'/>

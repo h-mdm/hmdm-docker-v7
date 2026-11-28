@@ -91,6 +91,7 @@ if [ ! -f "${CONFIG_DIR}/ROOT.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
         -e "s|_PROTOCOL_|${PROTOCOL}|g" \
         -e "s|_BASE_DOMAIN_|${BASE_DOMAIN}|g" \
         -e "s|_SHARED_SECRET_|${SHARED_SECRET}|g" \
+        -e "s|_LANGUAGE_|${INSTALL_LANGUAGE}|g" \
         /opt/hmdm/templates/conf/context_template.xml > "${CONFIG_DIR}/ROOT.xml"
     chown tomcat:tomcat "${CONFIG_DIR}/ROOT.xml"
 fi
