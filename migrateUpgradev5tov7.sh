@@ -474,5 +474,15 @@ TARGET_MAJOR=$(compose "$TARGET_PROJECT" "$TARGET_COMPOSE_FILE" exec -T postgres
 compose "$TARGET_PROJECT" "$TARGET_COMPOSE_FILE" exec -T postgresql psql -X -v ON_ERROR_STOP=1 -U "$TARGET_DB_USER" -d "$TARGET_DB_NAME" -c 'SELECT 1' >/dev/null
 printf 'PostgreSQL 16 is ready. Starting the complete V7 stack...\n'
 compose "$TARGET_PROJECT" "$TARGET_COMPOSE_FILE" up -d
+HMDM_CONTAINER=$(compose "$TARGET_PROJECT" "$TARGET_COMPOSE_FILE" ps -q hmdm)
+[[ -n "$HMDM_CONTAINER" ]] || fail 'V7 hmdm container was not created'
+
+docker exec "$HMDM_CONTAINER" sh -lc '
+  test "$LANG" = "C.UTF-8"
+  test "$LC_ALL" = "C.UTF-8"
+  java -XshowSettings:properties -version 2>&1 |
+    grep -q "native.encoding = UTF-8"
+' || fail 'V7 hmdm container is not configured for UTF-8'
+
 printf 'Migration complete: HMDM V7 is running. V5 remains stopped.\n'
 printf 'V7 project: %s\nWorkspace retained: %s\n' "$TARGET_PROJECT" "$WORK_DIR"
