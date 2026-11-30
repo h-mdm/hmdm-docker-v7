@@ -6,20 +6,15 @@ to run Headwind MDM on any Linux.
 
 Headwind MDM project URL: https://h-mdm.com
 
-## TL;DR
-
-For a quick start, proceed directly to the ["Running with the most common options by Docker Compose"](#quickstart) section.
-
 ## Summary
 
 The image is based on Ubuntu 24.04 and Tomcat 11.
 
-It doesn't include PostgreSQL and certbot, so they need to be started in
-separate containers or on the host machine.
+The Compose stack includes HMDM, PostgreSQL and Certbot in separate
+containers. PostgreSQL and Certbot do not need to be installed on the host.
 
-As an alternative, you can use docker-compose to run Headwind MDM and all 
-required packages (certbot, PostgreSQL) on a fresh virtual machine with the 
-most common options (see below).
+The Compose stack runs Headwind MDM with PostgreSQL and Certbot on a fresh
+virtual machine using the most common options described below.
 
 ## Building the image from the source code
 
@@ -32,97 +27,61 @@ The build command is:
 
 ## Prerequisites
 
-1. Create the PostgreSQL database for Headwind MDM, and use the environment
-variables SQL_HOST, SQL_BASE, SQL_USER, SQL_PASS to define the database access
-credentials.
+Install Docker Engine and Docker Compose V2. Configure the required database,
+domain and certificate settings in `.env`.
 
-Default values are: SQL_HOST=localhost, SQL_BASE=hmdm, SQL_USER=hmdm,
-SQL_PASS=topsecret
+PostgreSQL and Certbot are started automatically by Docker Compose. No
+PostgreSQL or Certbot installation on the host is required.
 
-2. If you want to use HTTPS, install certbot and generate the certificate for
-the domain where Headwind MDM should be installed.
+<a id="quickstart"></a>
+## Running the Docker Compose stack
 
-    certbot certonly --standalone --force-renewal -d mdm.your-domain.com 
+V7 runs as a Compose stack with separate containers for HMDM, PostgreSQL and
+Certbot. HMDM connects to PostgreSQL through the internal Docker network using
+the service name `postgresql`.
 
-## Running the Docker container
+Configure `.env`, then start all services:
 
-**Works with the external PostgreSQL database only. Default database installation on localhost DOES NOT WORK!**
+```bash
+docker compose up -d
+```
 
-**Please set up your domain name when running Headwind MDM!**
+Check the service status and logs:
 
-To create the container, use the command:
+```bash
+docker compose ps
+docker compose logs --tail=200 hmdm
+```
 
-    docker run -d -p 443:8443 -p 31000:31000 -e SQL_HOST=database.host -e SQL_BASE=hmdm -e SQL_USER=hmdm -e SQL_PASS=password -e BASE_DOMAIN=mdm.your-domain.com -v /etc/letsencrypt:/etc/letsencrypt -v $(pwd)/volumes/work:/usr/local/tomcat/work --name="hmdm" headwindmdm/hmdm:7.0.3
+The web interface is available at the configured HTTPS or HTTP address.
 
-If everything is fine, Headwind MDM will become available via the url 
-`https://mdm.your-domain.com` in a few seconds. 
+To stop the services without deleting their data:
 
-To view logs, use the command:
-
-    docker logs hmdm
-
-Stop and start the container:
-
-    docker stop hmdm
-    docker start hmdm
-
-Connect to the container for debugging:
-
-    docker exec -it hmdm /bin/bash
+```bash
+docker compose stop
+```
 
 ## Configuration of Headwind MDM
 
-The container is configured by the environment variables.
+Configure the HMDM container through the `.env` file. Start with
+`.env.example` and update the database, domain, application, port and
+certificate settings for your installation.
 
-The full list of variables can be found in the Dockerfile.
+Do not edit `docker-compose.yaml` to change certificate modes or ports.
 
 ## First start and subsequent starts
 
-At first start, Headwind MDM performs the initialization:
+On the first start, HMDM:
 
-  - Creates the config files using the environment
-  - Initializes the database
-  - Converts the LetsEncrypt's (or your own) SSL certificates to a JKS keystore
+- creates the configuration files from `.env`;
+- initializes the database;
+- creates the Java keystore when HTTPS certificates are configured.
 
-Subsequent starts of the container skip this step, but you can force the
-configuration renewal by setting the following environment variable:
+On subsequent starts, the existing configuration is preserved.
 
-FORCE_RECONFIGURE=true
-
-When this variable is set to true, the configuration is always re-created by the
-Headwind MDM entry point script. 
-
-<a id="quickstart"></a>
-## Running with the most common options by Docker Compose
-
-Docker-Compose requires just two files to start Headwind MDM: 
-    .env
-    docker-compose.yaml
-
-For a simple start of Headwind MDM on a fresh virtual machine, run the 
-following commands.
-
-    apt install -y docker-compose
-    cd hmdm-docker-v7
-    cp .env.example .env
-    vim .env              # Replace ADMIN_EMAIL and BASE_DOMAIN to your values
-    docker-compose up
-
-The command `docker-compose up` will start Headwind MDM in the interactive 
-mode where you can easily trace and fix errors.
-
-Once Headwind MDM start is successful, you can start it in the background
-(detached) mode by using the command:
-
-    docker-compose up -d
-
-To view logs, use the command:
-
-    docker-compose logs hmdm -f
-
-To stop (but not remove) the service, use the command:
-
-    docker-compose stop
+Use `FORCE_RECONFIGURE=true` only when you intentionally need to recreate
+the HMDM configuration. Set it back to empty or `false` afterwards, then
+restart the service. Keeping it enabled may overwrite application settings.
 
 ## Using this Docker container with the Premium version
 
@@ -140,7 +99,7 @@ To update Headwind MDM web panel, sign in, and download the new version through
 Once the update is downloaded, restart the container - it should install the 
 new version.
 
-    docker-compose restart hmdm
+    docker compose restart hmdm
 	
 Notice: using start and stop instead of restart WILL NOT run the update.
 
@@ -148,40 +107,30 @@ In the browser, reload the Headwind MDM web application (Ctrl-F5 in Chrome),
 and check the version through **admin -> About**. If you still see the old 
 version, try clearing the browser cache.
 
-To update both Headwind MDM and Tomcat services, compare the version of the 
-hmdm container in docker-compose.yaml with the latest tag at 
-https://github.com/h-mdm/hmdm-docker. 
+To update the HMDM and Tomcat image, update the `HMDM_IMAGE` value in `.env`
+with the required image tag, then pull and recreate the HMDM service:
 
-If your version is outdated, update the version number in docker-compose.yaml 
-and pull the changes:
-
-    docker-compose up -d
+```bash
+docker compose pull hmdm
+docker compose up -d
+```
 
 ## Attaching to the container
 
-You may need to attach to the container to change the Headwind MDM configuration
-in order to adjust some advanced settings.
+To open a shell inside the running HMDM container:
 
-To find the container ID, use the command
+```bash
+docker compose exec hmdm /bin/bash
+```
 
-    docker ps
-
-Find the container ID of the image headwindmdm/hmdm:7.0.3, then run the command
-
-    docker exec -it containerid /bin/bash
-
-For example:
-
-    docker exec -it e81d47acec21 /bin/bash
-
-Notice: the container needs to be started before attaching to it.
+The HMDM service must be running before using this command.
 
 ## Resetting the container
 
 If something goes wrong, you may wish to reset the container and reinstall it 
 from scratch. The command 
 
-    docker-compose down
+    docker compose down
     
 may not be enough, as it doesn't clear the downloaded files and initialized 
 database.
@@ -204,27 +153,87 @@ As an alternative, you can set the parameter in the .env file:
 Important: this parameter should be unset after the initial setup, otherwise
 you may lose the application settings.
 
-## Configuring Headwind MDM
+## Advanced configuration
 
-The Headwind MDM config file is mapped to `volumes/hmdm-config/ROOT.xml`. 
+The HMDM configuration file is stored at
+`volumes/hmdm-config/ROOT.xml`.
 
-Restarting the container applies the changes. To avoid loss of changes, make sure 
-the `FORCE_RECONFIGURE` flag is not set in the `.env` file (this flag forces 
-the container to reset the XML config file to its default state).
+After editing this file, restart HMDM:
 
-## Using custom SSL certificates in Docker Compose
+```bash
+docker compose restart hmdm
+```
 
-To use custom SSL certificates
+Do not set `FORCE_RECONFIGURE=true` when preserving manual changes to
+`ROOT.xml`, because the entrypoint may recreate the file.
 
-- Comment out the whole certbot: section in docker-compose.yaml
-- Create the subdirectory ./volumes/letsencrypt/live/your-domain.com/
-- Copy the private key, certificate, and full certificate chain
-- in the PEM (base64) format to that subdirectory. Use the following names:
-- cert.pem, fullchain.pem, privkey.pem
+## Certificate modes
 
-To use plain HTTP, edit the contents of the docker-compose.yaml:
+The certificate mode is configured in `.env`. Do not edit `docker-compose.yaml` to switch modes. Start the services with:
 
-- Comment out the certbot: section
-- Uncomment the port 80 forwarding
-- Set the environment variable in the .env file: PROTOCOL=http
+```bash
+docker compose up -d
+```
+
+### Let's Encrypt (default)
+
+```env
+CERT_MODE=letsencrypt
+PROTOCOL=https
+HMDM_PORT=443
+HMDM_CONTAINER_PORT=8443
+HTTPS_LETSENCRYPT=true
+```
+
+Set `ADMIN_EMAIL` and `BASE_DOMAIN` to valid values. Certbot runs in a container and stores certificates in `volumes/letsencrypt`. The Compose configuration uses `--keep-until-expiring`, so an existing valid certificate is not unnecessarily replaced.
+
+For Let's Encrypt standalone certificate issuance, host port 80 must be
+available. Stop nginx, Apache, or any other HTTP service that is listening on
+port 80 before starting the Compose stack. These services can be started again
+after Certbot obtains or renews the certificate.
+
+Check whether port 80 is occupied:
+
+```bash
+sudo ss -ltnp | grep ':80 '
+```
+
+If the command returns a listening process, stop that service before running:
+
+```bash
+docker compose up -d
+```
+
+### Custom certificate
+
+```env
+CERT_MODE=custom
+PROTOCOL=https
+HMDM_PORT=443
+HMDM_CONTAINER_PORT=8443
+HTTPS_LETSENCRYPT=false
+HTTPS_CERT_PATH=/etc/letsencrypt/live/<domain>
+HTTPS_CERT=cert.pem
+HTTPS_FULLCHAIN=fullchain.pem
+HTTPS_PRIVKEY=privkey.pem
+```
+
+Create the matching directory under `volumes/letsencrypt` and place `cert.pem`, `fullchain.pem` and `privkey.pem` there. The certificate files must be in PEM format.
+
+### HTTP by local IP
+
+```env
+CERT_MODE=http
+PROTOCOL=http
+HMDM_PORT=80
+HMDM_CONTAINER_PORT=8080
+BASE_DOMAIN=<server-ip>
+```
+
+Certificate files are not required in HTTP mode. If the server is behind NAT, set `LOCAL_IP` to its private address. Open HMDM at `http://<server-ip>/` after starting the services.
+
+Keep the database and application-data volumes when recreating containers. Do not use `docker compose down -v` unless you intend to delete them.
+
+
+
 

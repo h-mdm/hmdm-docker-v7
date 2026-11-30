@@ -1,2 +1,4 @@
+reset-hmdm.sh
 .env
+.vscode/
 volumes/*
