@@ -55,6 +55,7 @@ RUN apt-get update \
        wget \
        unzip \
     && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --home-dir /usr/local/tomcat --shell /usr/sbin/nologin tomcat \
     && mkdir -p /opt/hmdm/templates /usr/local/tomcat/ssl \
     && rm -rf /usr/local/tomcat/webapps/* \
     && mkdir -p /usr/local/tomcat/conf/Catalina/localhost /usr/local/tomcat/work/cache \
