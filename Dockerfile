@@ -1,14 +1,8 @@
 # syntax=docker/dockerfile:1
 
-FROM ubuntu:24.04
+FROM tomcat:11.0.29-jdk21-temurin-noble
 
-ARG TOMCAT_VERSION=11.0.29
-ARG TOMCAT_SHA512=be277ce58876a584653f980fd695c82e6708029f05fc7ad9fcfbdcede3836ae6ffa4f858eac26de6ff938f130f31158be8a54b5f546393ea1ad5da0cd202873c
-
-ENV CATALINA_HOME=/usr/local/tomcat \
-    JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
-    PATH=/usr/local/tomcat/bin:/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH \
-    HMDM_DIR=/opt/hmdm
+ENV HMDM_DIR=/opt/hmdm
 
 # Set to 1 to force updating the config files
 # If not set, they will be created only if there's no files
@@ -55,20 +49,13 @@ RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
        aapt \
        ca-certificates \
-       curl \
        gosu \
-       openjdk-21-jre-headless \
        openssl \
        postgresql-client \
        wget \
        unzip \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --home-dir /usr/local/tomcat --shell /usr/sbin/nologin tomcat \
-    && mkdir -p /usr/local/tomcat /opt/hmdm/templates /usr/local/tomcat/ssl \
-    && curl -fsSL "https://dlcdn.apache.org/tomcat/tomcat-11/v${TOMCAT_VERSION}/bin/apache-tomcat-${TOMCAT_VERSION}.tar.gz" -o /tmp/tomcat.tar.gz \
-    && printf '%s  /tmp/tomcat.tar.gz\n' "$TOMCAT_SHA512" | sha512sum --strict --check - \
-    && tar -xzf /tmp/tomcat.tar.gz --strip-components=1 -C /usr/local/tomcat \
-    && rm -f /tmp/tomcat.tar.gz \
+    && mkdir -p /opt/hmdm/templates /usr/local/tomcat/ssl \
     && rm -rf /usr/local/tomcat/webapps/* \
     && mkdir -p /usr/local/tomcat/conf/Catalina/localhost /usr/local/tomcat/work/cache \
     && chown -R tomcat:tomcat /usr/local/tomcat /opt/hmdm
