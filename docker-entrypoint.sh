@@ -117,18 +117,37 @@ if [ "${PROTOCOL}" = https ]; then
         echo "HTTPS certificate files are missing in ${CERT_PATH}" >&2
         exit 1
     fi
+    CERT_PUBLIC_KEY=$(
+        openssl x509 \
+            -in "${CERT_PATH}/${HTTPS_CERT}" \
+            -pubkey -noout |
+        openssl pkey -pubin -outform DER |
+        sha256sum
+    )
+    KEY_PUBLIC_KEY=$(
+        openssl pkey \
+            -in "${CERT_PATH}/${HTTPS_PRIVKEY}" \
+            -pubout -outform DER |
+        sha256sum
+    )
+    if [ "${CERT_PUBLIC_KEY}" != "${KEY_PUBLIC_KEY}" ]; then
+        echo "HTTPS certificate and private key do not match" >&2
+        exit 1
+    fi
     openssl pkcs12 -export \
-        -out "${TOMCAT_DIR}/ssl/hmdm.p12" \
+        -out "${TOMCAT_DIR}/ssl/hmdm.p12.tmp" \
         -inkey "${CERT_PATH}/${HTTPS_PRIVKEY}" \
         -in "${CERT_PATH}/${HTTPS_CERT}" \
         -certfile "${CERT_PATH}/${HTTPS_FULLCHAIN}" \
+        -name tomcat \
         -passout pass:123456
-    keytool -importkeystore -noprompt \
-        -destkeystore "${TOMCAT_DIR}/ssl/hmdm.jks" \
-        -deststorepass 123456 \
-        -srckeystore "${TOMCAT_DIR}/ssl/hmdm.p12" \
-        -srcstoretype PKCS12 \
-        -srcstorepass 123456
+    mv "${TOMCAT_DIR}/ssl/hmdm.p12.tmp" "${TOMCAT_DIR}/ssl/hmdm.p12"
+    chown tomcat:tomcat "${TOMCAT_DIR}/ssl/hmdm.p12"
+    keytool -list \
+        -keystore "${TOMCAT_DIR}/ssl/hmdm.p12" \
+        -storetype PKCS12 \
+        -storepass 123456 \
+        -alias tomcat >/dev/null
 fi
 
 until PGPASSWORD="${SQL_PASS}" psql \

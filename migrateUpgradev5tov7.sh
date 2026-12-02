@@ -484,5 +484,18 @@ docker exec "$HMDM_CONTAINER" sh -lc '
     grep -q "native.encoding = UTF-8"
 ' || fail 'V7 hmdm container is not configured for UTF-8'
 
+if [[ "$TARGET_CERT_MODE" != http ]]; then
+  HTTPS_READY=false
+  for attempt in $(seq 1 60); do
+    if docker exec "$HMDM_CONTAINER" sh -lc \
+      'printf "" | openssl s_client -connect 127.0.0.1:8443 -servername "$BASE_DOMAIN" 2>/dev/null | openssl x509 -noout -subject >/dev/null 2>&1'; then
+      HTTPS_READY=true
+      break
+    fi
+    sleep 2
+  done
+  [[ "$HTTPS_READY" == true ]] || fail 'V7 HTTPS is not available; hmdm container was left running for diagnostics'
+fi
+
 printf 'Migration complete: HMDM V7 is running. V5 remains stopped.\n'
 printf 'V7 project: %s\nWorkspace retained: %s\n' "$TARGET_PROJECT" "$WORK_DIR"
