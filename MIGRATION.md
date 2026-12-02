@@ -59,6 +59,20 @@ Edit `/opt/hmdm-docker-v7/.env` and set:
 - set the certificate mode to the same mode used by V5;
 - set `BASE_DOMAIN`, `PROTOCOL` and the HMDM ports.
 
+Use simple unquoted `KEY=value` entries in `.env`.
+
+Do not use spaces around `=`, surrounding quotes, or inline comments for
+values read by the migration script. For example:
+
+```env
+SQL_USER=hmdm
+SQL_PASS=secret
+CERT_MODE=letsencrypt
+```
+
+Copy `SQL_BASE`, `SQL_USER` and `SQL_PASS` from the V5 `.env` without changing
+their values or format.
+
 The target V7 directories must not exist before migration:
 
 ```text
@@ -102,7 +116,41 @@ HMDM_PORT=80
 HMDM_CONTAINER_PORT=8080
 ```
 
+### Data copied from V5
+
+The migration copies the V5 PostgreSQL database, `ROOT.xml`, uploaded files
+from `volumes/work/files`, plugin data from `volumes/work/plugins`, email
+templates from `volumes/work/emails`, and the certificate directory.
+
+Runtime cache, logs, the generated `init.sql`, and the old `ROOT.war` are
+intentionally not copied. V7 recreates them using its own configuration and
+WAR file.
+
+If custom files were stored directly under `volumes/work`, back them up
+separately before migration.
+
+### Free disk space
+
+Before starting, verify that enough free space is available on all relevant
+filesystems for:
+
+- a copy of the PostgreSQL 12 data directory;
+- the temporary PostgreSQL 16 cluster;
+- the migrated V7 volumes;
+- Docker images and the temporary migration image;
+- application files and certificates.
+
+The script performs only an approximate preflight check. The operator is
+responsible for ensuring sufficient free space in the migration workspace,
+the V7 project filesystem and Docker storage. Keep a substantial reserve
+beyond the currently used size of the V5 database and application volumes.
+
 ## 4. Run the migration
+
+The source V5 instance must be a working installation using the standard
+project layout and PostgreSQL 12. Verify its external access, DNS, firewall,
+published ports and certificates before migration. These infrastructure
+settings are expected to remain valid for the migrated V7 instance.
 
 For the preflight check, stop V5 first:
 
