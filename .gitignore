@@ -2,3 +2,4 @@ reset-hmdm.sh
 .env
 .vscode/
 volumes/*
+CONTAINER_CONTRACT.md
