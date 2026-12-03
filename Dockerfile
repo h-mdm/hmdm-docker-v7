@@ -1,5 +1,15 @@
 # syntax=docker/dockerfile:1
 
+FROM maven:3.9.9-eclipse-temurin-21 AS runtime-libs
+WORKDIR /build
+COPY runtime-libs/pom.xml ./pom.xml
+RUN mvn -B -ntp dependency:copy-dependencies \
+    -DincludeScope=runtime \
+    -DexcludeTransitive=true \
+    -DoutputDirectory=/opt/hmdm/lib
+COPY runtime-libs/runtime-libs.sha256 /tmp/runtime-libs.sha256
+RUN cd /opt/hmdm/lib && sha256sum --check /tmp/runtime-libs.sha256
+
 FROM tomcat:11.0.29-jdk21-temurin-noble
 
 ENV HMDM_DIR=/opt/hmdm
@@ -61,7 +71,7 @@ RUN apt-get update \
     && mkdir -p /usr/local/tomcat/conf/Catalina/localhost /usr/local/tomcat/work/cache \
     && chown -R tomcat:tomcat /usr/local/tomcat /opt/hmdm
 
-COPY --chown=root:root lib/ /opt/hmdm/lib/
+COPY --from=runtime-libs /opt/hmdm/lib/ /opt/hmdm/lib/
 COPY templates/ /opt/hmdm/templates/
 COPY server.xml /usr/local/tomcat/conf/server.xml
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
