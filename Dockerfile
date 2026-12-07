@@ -65,11 +65,10 @@ RUN apt-get update \
        wget \
        unzip \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --home-dir /usr/local/tomcat --shell /usr/sbin/nologin tomcat \
+    && (id tomcat >/dev/null 2>&1 || useradd --system --home-dir /usr/local/tomcat --shell /usr/sbin/nologin tomcat) \
     && mkdir -p /opt/hmdm/templates /usr/local/tomcat/ssl \
     && rm -rf /usr/local/tomcat/webapps/* \
-    && mkdir -p /usr/local/tomcat/conf/Catalina/localhost /usr/local/tomcat/work/cache \
-    && chown -R tomcat:tomcat /usr/local/tomcat /opt/hmdm
+    && mkdir -p /usr/local/tomcat/conf/Catalina/localhost /usr/local/tomcat/work/cache
 
 COPY --from=runtime-libs /opt/hmdm/lib/ /opt/hmdm/lib/
 COPY templates/ /opt/hmdm/templates/
