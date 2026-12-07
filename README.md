@@ -23,7 +23,7 @@ Headwind MDM URL) in the Dockerfile and change them if required.
 
 The build command is:
 
-    docker build -t headwindmdm/hmdm:7.0.3 .
+    docker build -t headwindmdm/hmdm:7.0.5 .
 
 ## Prerequisites
 

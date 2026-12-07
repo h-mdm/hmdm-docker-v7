@@ -2,3 +2,4 @@
 volumes
 reset-hmdm.sh
 .env
+lib/

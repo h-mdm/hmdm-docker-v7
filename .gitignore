@@ -2,4 +2,5 @@ reset-hmdm.sh
 .env
 .vscode/
 volumes/*
+lib/*.jar
 CONTAINER_CONTRACT.md
