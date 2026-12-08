@@ -89,6 +89,6 @@
     <!-- If the URL of an APK starts with this URL, the existing APK hash
          will not be not changed.
          This is important for deployment on the LAN -->
-    <Parameter name="apk.trusted.url" value="https://h-mdm.com"/>
+    <Parameter name="apk.trusted.url" value="_APK_TRUSTED_URL_"/>
 
 </Context>

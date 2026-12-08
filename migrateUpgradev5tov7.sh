@@ -37,6 +37,10 @@ fail() {
   exit 1
 }
 
+warn() {
+  printf 'WARNING: %s\n' "$*" >&2
+}
+
 dotenv_value() {
   local file=$1 key=$2
   awk -F= -v key="$key" '$1 == key {sub(/^[^=]*=/, ""); print; exit}' "$file"
@@ -220,11 +224,15 @@ TARGET_PORT=$(dotenv_value "$TARGET_PROJECT/.env" HMDM_PORT)
 case "$TARGET_CERT_MODE" in
   http)
     [[ "$TARGET_PROTOCOL" == http ]] || fail 'V7 HTTP mode requires PROTOCOL=http'
-    [[ -z "$TARGET_PORT" || "$TARGET_PORT" == 80 ]] || fail 'V7 HTTP mode requires HMDM_PORT=80'
+    if [[ -n "$TARGET_PORT" && "$TARGET_PORT" != 80 ]]; then
+      warn "PROTOCOL=http but HMDM_PORT=$TARGET_PORT (expected 80). Verify that the published port matches the protocol."
+    fi
     ;;
   letsencrypt|custom)
     [[ "$TARGET_PROTOCOL" == https ]] || fail "V7 $TARGET_CERT_MODE mode requires PROTOCOL=https"
-    [[ -z "$TARGET_PORT" || "$TARGET_PORT" == 443 ]] || fail "V7 $TARGET_CERT_MODE mode requires HMDM_PORT=443"
+    if [[ -n "$TARGET_PORT" && "$TARGET_PORT" != 443 ]]; then
+      warn "PROTOCOL=https but HMDM_PORT=$TARGET_PORT (expected 443). Verify that the published port matches the protocol."
+    fi
     ;;
 esac
 [[ -d "$SOURCE_DB" && -f "$SOURCE_DB/PG_VERSION" ]] || fail "source database directory not found: $SOURCE_DB"
