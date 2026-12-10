@@ -19,6 +19,10 @@ ENV HMDM_DIR=/opt/hmdm
 #ENV FORCE_RECONFIGURE=true
 ENV FORCE_RECONFIGURE=
 
+# Kubernetes mode: true = expect split PVC mounts and skip the /etc/hosts
+# update. Empty (default) = Docker Compose behaviour.
+ENV K8S_MODE=
+
 # Available values: en, ru (en by default)
 ENV INSTALL_LANGUAGE=en
 
@@ -108,10 +112,9 @@ RUN apt-get update \
 COPY --from=runtime-libs /opt/hmdm/lib/ /opt/hmdm/lib/
 COPY templates/ /opt/hmdm/templates/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY update-web-app-docker.sh /opt/hmdm/update-web-app-docker.sh
 COPY healthcheck.sh /usr/local/bin/healthcheck.sh
 
-RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh /opt/hmdm/update-web-app-docker.sh /usr/local/bin/healthcheck.sh \
+RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh /usr/local/bin/healthcheck.sh \
     && chown -R tomcat:tomcat /opt/hmdm /usr/local/tomcat
 
 EXPOSE 8080 8443 31000

@@ -36,6 +36,9 @@ WEBAPPS_DIR=${TOMCAT_DIR}/webapps
 CONFIG_DIR=${TOMCAT_DIR}/conf/Catalina/localhost
 FORCE_RECONFIGURE=${FORCE_RECONFIGURE:-}
 INSTALL_LANGUAGE=${INSTALL_LANGUAGE:-en}
+# Kubernetes mode: expects split PVC mounts (work/files, work/plugins) and
+# skips the /etc/hosts update. Empty (default) = Docker Compose behaviour.
+K8S_MODE=${K8S_MODE:-}
 WAR_NAME=$(basename "${HMDM_URL%%\?*}")
 CACHED_WAR=${CACHE_DIR}/${WAR_NAME}
 INSTALLED_WAR=${WEBAPPS_DIR}/ROOT.war
@@ -60,7 +63,31 @@ fi
 
 mkdir -p "${CACHE_DIR}" "${BASE_DIR}/files" "${BASE_DIR}/plugins" "${BASE_DIR}/logs" "${CONFIG_DIR}" "${TOMCAT_DIR}/ssl"
 
-if [ -n "${LOCAL_IP:-}" ]; then
+if [ "${K8S_MODE}" = true ]; then
+    # Kubernetes mode expects separate PVC mounts on work/files and work/plugins
+    # (and work/emails when email templates are customized), with cache/logs on
+    # emptyDir. Fail fast on a missing or read-only data directory and warn about
+    # layout mismatches so data loss is not silent.
+    if grep -qs "[[:space:]]${BASE_DIR}[[:space:]]" /proc/mounts; then
+        echo "WARNING: ${BASE_DIR} is a broad mount; in Kubernetes mode prefer separate PVCs on work/files and work/plugins." >&2
+    fi
+    for data_dir in "${BASE_DIR}/files" "${BASE_DIR}/plugins"; do
+        if [ ! -d "${data_dir}" ] || [ ! -w "${data_dir}" ]; then
+            echo "FATAL: ${data_dir} is missing or not writable. Mount a PVC there in Kubernetes mode." >&2
+            exit 1
+        fi
+        if ! grep -qs "[[:space:]]${data_dir}[[:space:]]" /proc/mounts; then
+            echo "WARNING: ${data_dir} is not a mount point; the PVC may not be attached and data will not persist." >&2
+        fi
+    done
+    if ! grep -qs "[[:space:]]${BASE_DIR}/emails[[:space:]]" /proc/mounts; then
+        echo "WARNING: ${BASE_DIR}/emails is not a mount point; customized email templates will not persist." >&2
+    fi
+fi
+
+if [ "${K8S_MODE}" = true ] && [ -n "${LOCAL_IP:-}" ]; then
+    echo "WARNING: LOCAL_IP is ignored in Kubernetes mode; use hostAliases in the Pod spec." >&2
+elif [ -n "${LOCAL_IP:-}" ]; then
     if [ -w /etc/hosts ]; then
         if ! grep -q "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts || [ "${FORCE_RECONFIGURE}" = true ]; then
             HOSTS_TMP=/etc/hosts.tmp
@@ -146,7 +173,7 @@ if [ ! -f "${CONFIG_DIR}/ROOT.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
         -e "s|_PROTOCOL_|$(escape_xml_sed "${PROTOCOL}")|g" \
         -e "s|_BASE_DOMAIN_|$(escape_xml_sed "${BASE_DOMAIN}")|g" \
         -e "s|_SHARED_SECRET_|$(escape_xml_sed "${SHARED_SECRET}")|g" \
-        -e "s|_APK_TRUSTED_URL_|$(escape_xml_sed "${APK_TRUSTED_URL:-https://h-mdm.com}")|g" \
+        -e "s|_APK_TRUSTED_URL_|$(escape_xml_sed "${APK_TRUSTED_URL:-${PROTOCOL}://${BASE_DOMAIN}}")|g" \
         -e "s|_LANGUAGE_|$(escape_xml_sed "${INSTALL_LANGUAGE}")|g" \
         -e "s|_SECURE_ENROLLMENT_|$(escape_xml_sed "${SECURE_ENROLLMENT:-0}")|g" \
         -e "s|_MQTT_PORT_|$(escape_xml_sed "${MQTT_PORT:-31000}")|g" \

@@ -1,0 +1,120 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hmdm
+  namespace: hmdm
+  labels:
+    app.kubernetes.io/name: hmdm
+    app.kubernetes.io/part-of: hmdm
+spec:
+  # The image supports exactly one replica (shared files/plugins, MQTT sessions,
+  # database migrations). Do not scale horizontally without a separate design
+  # review (see CONTAINER_CONTRACT.md).
+  replicas: 1
+  strategy:
+    # A RWO PVC cannot be attached to two pods at once; replace, don't roll.
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hmdm
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hmdm
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        # GID of the `tomcat` user in the image (uid=999 gid=999). The entrypoint
+        # still runs as root in Phase 2 and performs chown, so runAsNonRoot is
+        # intentionally NOT set here (that is Phase 3 hardening).
+        fsGroup: 999
+      containers:
+        - name: hmdm
+          # Dev tag matching .env.example. For production, override to the public
+          # image, e.g. headwindmdm/hmdm:7.05.2.
+          image: freepoint360/hmdm:7.05.2.10-ubuntu24-tomcat11
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+            - name: mqtt
+              containerPort: 31000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: hmdm-config
+          env:
+            - name: SQL_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: hmdm-secrets
+                  key: SQL_PASS
+            - name: SHARED_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: hmdm-secrets
+                  key: SHARED_SECRET
+            - name: KEYSTORE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hmdm-secrets
+                  key: KEYSTORE_PASSWORD
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hmdm-secrets
+                  key: SMTP_PASSWORD
+          volumeMounts:
+            # Durable application data (survives Pod replacement).
+            - name: data
+              mountPath: /usr/local/tomcat/work/files
+              subPath: files
+            - name: data
+              mountPath: /usr/local/tomcat/work/plugins
+              subPath: plugins
+            - name: data
+              mountPath: /usr/local/tomcat/work/emails
+              subPath: emails
+            # Regenerable artifacts (ephemeral, recreated on every start).
+            - name: cache
+              mountPath: /usr/local/tomcat/work/cache
+            - name: logs
+              mountPath: /usr/local/tomcat/work/logs
+          startupProbe:
+            # The whole init (WAR download, DB wait, APK download) must finish
+            # before Tomcat opens 8080. 30 * 10s = ~5 minutes.
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 15
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 60
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "1Gi"
+            limits:
+              # JVM/aapt (APK generation) can spike memory; tune for your workload.
+              memory: "2Gi"
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: hmdm-data
+        - name: cache
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}

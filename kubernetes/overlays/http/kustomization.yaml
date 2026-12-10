@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Plain-HTTP variant. The base is already PROTOCOL=http with no Ingress TLS, so
+# this overlay is the explicit entry point for that mode and a place for
+# HTTP-specific patches (e.g. exposing MQTT via NodePort/LoadBalancer).
+#
+#   kubectl apply -k kubernetes/overlays/http
+resources:
+  - ../../base

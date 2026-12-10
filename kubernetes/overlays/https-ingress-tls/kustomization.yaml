@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# TLS terminated at the Ingress (cert-manager). The pod keeps PROTOCOL=http and
+# serves plain HTTP on 8080; the Ingress presents the certificate to clients.
+#
+#   kubectl apply -k kubernetes/overlays/https-ingress-tls
+#
+# Known limitation of the current image: PROTOCOL drives BOTH in-container TLS
+# and the public URL scheme (base.url and the initial APK URLs in init.sql), so
+# with TLS at the Ingress the pod still generates http:// URLs. See README.md.
+resources:
+  - ../../base
+
+patches:
+  - target:
+      group: networking.k8s.io
+      version: v1
+      kind: Ingress
+      name: hmdm
+    patch: |-
+      metadata:
+        annotations:
+          cert-manager.io/cluster-issuer: letsencrypt-prod
+      spec:
+        tls:
+          - hosts:
+              - mdm.example.com
+            secretName: hmdm-tls
+  - target:
+      version: v1
+      kind: ConfigMap
+      name: hmdm-config
+    patch: |-
+      data:
+        # Source CIDR of the Ingress controller so HMDM trusts X-Forwarded-For.
+        PROXY_ADDRESSES: "10.0.0.0/8"
+        # Align the trusted APK URL with the external HTTPS scheme.
+        APK_TRUSTED_URL: "https://mdm.example.com"

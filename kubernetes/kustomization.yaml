@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Entry point for the HMDM V7 Kubernetes deployment (plain HTTP by default).
+#
+#   kubectl apply -k kubernetes/
+#
+# For HTTPS terminated at an Ingress (cert-manager), use the overlay instead:
+#
+#   kubectl apply -k kubernetes/overlays/https-ingress-tls
+resources:
+  - base
