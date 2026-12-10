@@ -161,13 +161,13 @@
         <Valve className="org.apache.catalina.authenticator.SingleSignOn" />
         -->
 
-        <!-- Access logs are written to stdout so they appear in `kubectl logs`
-             and `docker compose logs`. Rotation is disabled because the
-             container log driver owns retention.
+        <!-- Access logs are written to a file under $CATALINA_BASE/logs
+             (standard Tomcat behaviour, matching the V5 image). Tomcat runs as
+             the `tomcat` user and cannot reopen the root-owned stdout pipe
+             (/dev/stdout), so access logs must go to a file rather than stdout.
              Documentation at: /docs/config/valve.html -->
         <Valve className="org.apache.catalina.valves.AccessLogValve"
-               directory="/dev" prefix="stdout" suffix=""
-               fileDateFormat="" rotatable="false"
+               directory="logs" prefix="localhost_access_log" suffix=".txt"
                pattern="%h %l %u %t &quot;%r&quot; %s %b" />
 
       </Host>

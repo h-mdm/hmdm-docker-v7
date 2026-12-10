@@ -53,6 +53,14 @@ docker compose ps
 docker compose logs --tail=200 hmdm
 ```
 
+Application logs (HMDM and Tomcat) go to stdout and appear in
+`docker compose logs`. HTTP access logs are written to a file inside the
+container (standard Tomcat behaviour):
+
+```bash
+docker compose exec hmdm tail -f /usr/local/tomcat/logs/localhost_access_log.$(date +%Y-%m-%d).txt
+```
+
 The web interface is available at the configured HTTPS or HTTP address.
 
 To stop the services without deleting their data:
