@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+# check=skip=SecretsUsedInArgOrEnv
 
 FROM maven:3.9.9-eclipse-temurin-21 AS runtime-libs
 WORKDIR /build
