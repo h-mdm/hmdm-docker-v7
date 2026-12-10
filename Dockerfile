@@ -24,7 +24,9 @@ ENV INSTALL_LANGUAGE=en
 
 #ENV ADMIN_EMAIL=
 
-# Different for open source and premium versions!
+# Shared secret between the control panel and the mobile app. The default
+# below is the open-source/community preset. For the Premium version, set the
+# vendor-provided secret instead.
 ENV SHARED_SECRET=changeme-C3z9vi54
 
 ENV HMDM_VARIANT=os
@@ -36,6 +38,8 @@ ENV SQL_HOST=postgresql
 ENV SQL_PORT=5432
 ENV SQL_BASE=hmdm
 ENV SQL_USER=hmdm
+# Sample password so a fresh install works out of the box; change it before
+# production use (the entrypoint warns while this default is still in place).
 ENV SQL_PASS=Ch@nGeMe
 
 ENV PROTOCOL=https
@@ -55,6 +59,37 @@ ENV HTTPS_CERT=cert.pem
 ENV HTTPS_FULLCHAIN=fullchain.pem
 ENV HTTPS_PRIVKEY=privkey.pem
 
+# Keystore password for the Tomcat PKCS12 keystore. Empty = generated randomly
+# at every start.
+ENV KEYSTORE_PASSWORD=
+
+# SMTP settings for password recovery. Leave SMTP_HOST empty to disable SMTP.
+ENV SMTP_HOST= \
+    SMTP_PORT=587 \
+    SMTP_SSL=0 \
+    SMTP_STARTTLS=1 \
+    SMTP_USERNAME= \
+    SMTP_PASSWORD= \
+    SMTP_FROM=
+
+# HMDM MQTT endpoint port.
+ENV MQTT_PORT=31000
+
+# Trusted reverse proxy CIDRs and the client IP header (e.g. Kubernetes Ingress).
+ENV PROXY_ADDRESSES= \
+    PROXY_IP_HEADER=X-Forwarded-For
+
+# Bounded startup waits in seconds before the entrypoint fails startup.
+ENV STARTUP_TIMEOUT_DB=300 \
+    STARTUP_TIMEOUT_CERT=120
+
+# Require device configuration requests to be signed by the shared secret (1)
+# or allow unsigned requests (0, default).
+ENV SECURE_ENROLLMENT=0
+
+# HMDM logging level: INFO (default), DEBUG, WARN, ERROR, TRACE, etc.
+ENV LOG_LEVEL=INFO
+
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
        aapt \
@@ -72,14 +107,19 @@ RUN apt-get update \
 
 COPY --from=runtime-libs /opt/hmdm/lib/ /opt/hmdm/lib/
 COPY templates/ /opt/hmdm/templates/
-COPY server.xml /usr/local/tomcat/conf/server.xml
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY update-web-app-docker.sh /opt/hmdm/update-web-app-docker.sh
+COPY healthcheck.sh /usr/local/bin/healthcheck.sh
 
-RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh /opt/hmdm/update-web-app-docker.sh \
+RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh /opt/hmdm/update-web-app-docker.sh /usr/local/bin/healthcheck.sh \
     && chown -R tomcat:tomcat /opt/hmdm /usr/local/tomcat
 
 EXPOSE 8080 8443 31000
+
+# The start period covers WAR download and HMDM initialization before the
+# health check begins counting failures.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=5 \
+    CMD /usr/local/bin/healthcheck.sh
 
 WORKDIR /usr/local/tomcat
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

@@ -92,7 +92,7 @@
             <Certificate
                 certificateKeystoreFile="/usr/local/tomcat/ssl/hmdm.p12"
                 certificateKeystoreType="PKCS12"
-                certificateKeystorePassword="123456"
+                certificateKeystorePassword="_KEYSTORE_PASSWORD_"
                 certificateKeyAlias="tomcat" />
         </SSLHostConfig>
     </Connector>
@@ -161,11 +161,13 @@
         <Valve className="org.apache.catalina.authenticator.SingleSignOn" />
         -->
 
-        <!-- Access log processes all example.
-             Documentation at: /docs/config/valve.html
-             Note: The pattern used is equivalent to using pattern="common" -->
-        <Valve className="org.apache.catalina.valves.AccessLogValve" directory="logs"
-               prefix="localhost_access_log" suffix=".txt"
+        <!-- Access logs are written to stdout so they appear in `kubectl logs`
+             and `docker compose logs`. Rotation is disabled because the
+             container log driver owns retention.
+             Documentation at: /docs/config/valve.html -->
+        <Valve className="org.apache.catalina.valves.AccessLogValve"
+               directory="/dev" prefix="stdout" suffix=""
+               fileDateFormat="" rotatable="false"
                pattern="%h %l %u %t &quot;%r&quot; %s %b" />
 
       </Host>

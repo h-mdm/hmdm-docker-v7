@@ -1,9 +1,33 @@
 #!/bin/sh
 set -eu
 
+# Escapes characters that are special in the right-hand side of a sed s|||
+# substitution when | is the delimiter: |, & and backslash.
+escape_sed_replace() {
+    printf '%s' "$1" | sed 's|[|\&\\]|\\&|g'
+}
+
+# Escapes XML special characters for use in attribute values.
+escape_xml() {
+    printf '%s' "$1" | sed \
+        -e 's|&|\&amp;|g' \
+        -e 's|<|\&lt;|g' \
+        -e 's|>|\&gt;|g' \
+        -e 's|"|\&quot;|g'
+}
+
+# Escapes a value for safe substitution into XML content via sed (| delimiter).
+escape_xml_sed() {
+    escape_sed_replace "$(escape_xml "$1")"
+}
+
 : "${HMDM_URL:?HMDM_URL must be set}"
 : "${BASE_DOMAIN:?BASE_DOMAIN must be set}"
 : "${SHARED_SECRET:?SHARED_SECRET must be set}"
+
+if [ "${SQL_PASS:-}" = "Ch@nGeMe" ]; then
+    echo "WARNING: SQL_PASS is still the default value 'Ch@nGeMe'. Change it before production use." >&2
+fi
 
 TOMCAT_DIR=${CATALINA_HOME}
 BASE_DIR=${TOMCAT_DIR}/work
@@ -17,6 +41,19 @@ CACHED_WAR=${CACHE_DIR}/${WAR_NAME}
 INSTALLED_WAR=${WEBAPPS_DIR}/ROOT.war
 INSTALLED_ROOT=${WEBAPPS_DIR}/ROOT
 
+# Bounded startup waits; the container fails instead of waiting forever when
+# PostgreSQL or the HTTPS certificate never becomes available (k8s audit 4.3).
+STARTUP_TIMEOUT_DB=${STARTUP_TIMEOUT_DB:-300}
+STARTUP_TIMEOUT_CERT=${STARTUP_TIMEOUT_CERT:-120}
+
+# Keystore password used to protect the Tomcat PKCS12 keystore and to configure
+# server.xml. A random password is generated per start when it is not supplied.
+KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-$(openssl rand -base64 18)}
+
+# Termination flag set by the SIGTERM/SIGINT trap during startup.
+EXIT_FLAG=0
+trap 'EXIT_FLAG=1' TERM INT
+
 if [ "${INSTALL_LANGUAGE}" != ru ]; then
     INSTALL_LANGUAGE=en
 fi
@@ -24,11 +61,18 @@ fi
 mkdir -p "${CACHE_DIR}" "${BASE_DIR}/files" "${BASE_DIR}/plugins" "${BASE_DIR}/logs" "${CONFIG_DIR}" "${TOMCAT_DIR}/ssl"
 
 if [ -n "${LOCAL_IP:-}" ]; then
-    if ! grep -q "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts || [ "${FORCE_RECONFIGURE}" = true ]; then
-        HOSTS_TMP=/etc/hosts.tmp
-        grep -v "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts > "${HOSTS_TMP}" || true
-        printf '%s %s\n' "${LOCAL_IP}" "${BASE_DOMAIN}" >> "${HOSTS_TMP}"
-        mv "${HOSTS_TMP}" /etc/hosts
+    if [ -w /etc/hosts ]; then
+        if ! grep -q "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts || [ "${FORCE_RECONFIGURE}" = true ]; then
+            HOSTS_TMP=/etc/hosts.tmp
+            grep -v "[[:space:]]${BASE_DOMAIN}\([[:space:]]\|$\)" /etc/hosts > "${HOSTS_TMP}" || true
+            printf '%s %s\n' "${LOCAL_IP}" "${BASE_DOMAIN}" >> "${HOSTS_TMP}"
+            mv "${HOSTS_TMP}" /etc/hosts
+        fi
+    else
+        # /etc/hosts may be read-only (e.g. Kubernetes read-only root or a
+        # rootless run); do not fail startup, and point at the alternatives.
+        echo "WARNING: LOCAL_IP is set but /etc/hosts is not writable." >&2
+        echo "Use hostAliases in the Kubernetes Pod spec or --add-host in Docker instead." >&2
     fi
 fi
 
@@ -51,13 +95,21 @@ if [ -f "${UPDATE_MANIFEST}" ]; then
 fi
 
 if [ ! -f "${CACHED_WAR}" ]; then
+    WAR_TMP=${CACHED_WAR}.tmp
+    rm -f "${WAR_TMP}"
     if [ -n "${DOWNLOAD_CREDENTIALS}" ]; then
         # DOWNLOAD_CREDENTIALS retains the V5 command-line format for compatibility.
         # shellcheck disable=SC2086
-        wget ${DOWNLOAD_CREDENTIALS} "${HMDM_URL}" -O "${CACHED_WAR}"
+        wget ${DOWNLOAD_CREDENTIALS} "${HMDM_URL}" -O "${WAR_TMP}"
     else
-        wget "${HMDM_URL}" -O "${CACHED_WAR}"
+        wget "${HMDM_URL}" -O "${WAR_TMP}"
     fi
+    if [ "${EXIT_FLAG}" -eq 1 ]; then
+        echo "Termination signal received during WAR download, shutting down." >&2
+        rm -f "${WAR_TMP}"
+        exit 0
+    fi
+    mv "${WAR_TMP}" "${CACHED_WAR}"
 fi
 
 if [ -z "${WEB_UPDATE_APPLIED}" ] && { [ ! -f "${INSTALLED_WAR}" ] || [ "${FORCE_RECONFIGURE}" = true ]; }; then
@@ -72,7 +124,10 @@ if [ -d /opt/hmdm/lib ]; then
 fi
 
 if [ ! -f "${BASE_DIR}/log4j-hmdm.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
-    install -o tomcat -g tomcat -m 0644 /opt/hmdm/templates/conf/log4j_template.xml "${BASE_DIR}/log4j-hmdm.xml"
+    sed "s|_LOG_LEVEL_|$(escape_xml_sed "${LOG_LEVEL:-INFO}")|g" \
+        /opt/hmdm/templates/conf/log4j_template.xml > "${BASE_DIR}/log4j-hmdm.xml.tmp"
+    install -o tomcat -g tomcat -m 0644 "${BASE_DIR}/log4j-hmdm.xml.tmp" "${BASE_DIR}/log4j-hmdm.xml"
+    rm -f "${BASE_DIR}/log4j-hmdm.xml.tmp"
 fi
 
 if [ ! -f "${BASE_DIR}/emails/en/recovery_body.txt" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
@@ -83,17 +138,43 @@ fi
 
 if [ ! -f "${CONFIG_DIR}/ROOT.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
     sed \
-        -e "s|_SQL_HOST_|${SQL_HOST}|g" \
-        -e "s|_SQL_PORT_|${SQL_PORT}|g" \
-        -e "s|_SQL_BASE_|${SQL_BASE}|g" \
-        -e "s|_SQL_USER_|${SQL_USER}|g" \
-        -e "s|_SQL_PASS_|${SQL_PASS}|g" \
-        -e "s|_PROTOCOL_|${PROTOCOL}|g" \
-        -e "s|_BASE_DOMAIN_|${BASE_DOMAIN}|g" \
-        -e "s|_SHARED_SECRET_|${SHARED_SECRET}|g" \
-        -e "s|_APK_TRUSTED_URL_|${APK_TRUSTED_URL:-https://h-mdm.com}|g" \
-        -e "s|_LANGUAGE_|${INSTALL_LANGUAGE}|g" \
+        -e "s|_SQL_HOST_|$(escape_xml_sed "${SQL_HOST}")|g" \
+        -e "s|_SQL_PORT_|$(escape_xml_sed "${SQL_PORT}")|g" \
+        -e "s|_SQL_BASE_|$(escape_xml_sed "${SQL_BASE}")|g" \
+        -e "s|_SQL_USER_|$(escape_xml_sed "${SQL_USER}")|g" \
+        -e "s|_SQL_PASS_|$(escape_xml_sed "${SQL_PASS}")|g" \
+        -e "s|_PROTOCOL_|$(escape_xml_sed "${PROTOCOL}")|g" \
+        -e "s|_BASE_DOMAIN_|$(escape_xml_sed "${BASE_DOMAIN}")|g" \
+        -e "s|_SHARED_SECRET_|$(escape_xml_sed "${SHARED_SECRET}")|g" \
+        -e "s|_APK_TRUSTED_URL_|$(escape_xml_sed "${APK_TRUSTED_URL:-https://h-mdm.com}")|g" \
+        -e "s|_LANGUAGE_|$(escape_xml_sed "${INSTALL_LANGUAGE}")|g" \
+        -e "s|_SECURE_ENROLLMENT_|$(escape_xml_sed "${SECURE_ENROLLMENT:-0}")|g" \
+        -e "s|_MQTT_PORT_|$(escape_xml_sed "${MQTT_PORT:-31000}")|g" \
+        -e "s|_PROXY_ADDRESSES_|$(escape_xml_sed "${PROXY_ADDRESSES:-}")|g" \
+        -e "s|_PROXY_IP_HEADER_|$(escape_xml_sed "${PROXY_IP_HEADER:-X-Forwarded-For}")|g" \
+        -e "s|_SMTP_HOST_|$(escape_xml_sed "${SMTP_HOST:-}")|g" \
+        -e "s|_SMTP_PORT_|$(escape_xml_sed "${SMTP_PORT:-587}")|g" \
+        -e "s|_SMTP_SSL_|$(escape_xml_sed "${SMTP_SSL:-0}")|g" \
+        -e "s|_SMTP_STARTTLS_|$(escape_xml_sed "${SMTP_STARTTLS:-1}")|g" \
+        -e "s|_SMTP_USERNAME_|$(escape_xml_sed "${SMTP_USERNAME:-}")|g" \
+        -e "s|_SMTP_PASSWORD_|$(escape_xml_sed "${SMTP_PASSWORD:-}")|g" \
+        -e "s|_SMTP_FROM_|$(escape_xml_sed "${SMTP_FROM:-}")|g" \
         /opt/hmdm/templates/conf/context_template.xml > "${CONFIG_DIR}/ROOT.xml"
+
+    # SMTP is disabled unless SMTP_HOST is set: comment the SMTP block out to
+    # preserve the previous behaviour of the template.
+    if [ -z "${SMTP_HOST:-}" ]; then
+        sed -i -E 's#^([[:space:]]*)(<Parameter name="smtp\.(host|port|ssl|starttls|username|password|from)"[^>]*/>)#\1<!-- \2 -->#' \
+            "${CONFIG_DIR}/ROOT.xml"
+    fi
+
+    # Reverse-proxy parameters are active only when trusted proxy addresses
+    # are configured; otherwise comment them out.
+    if [ -z "${PROXY_ADDRESSES:-}" ]; then
+        sed -i -E 's#^([[:space:]]*)(<Parameter name="proxy\.(addresses|ip\.header)"[^>]*/>)#\1<!-- \2 -->#' \
+            "${CONFIG_DIR}/ROOT.xml"
+    fi
+
     chown tomcat:tomcat "${CONFIG_DIR}/ROOT.xml"
 fi
 
@@ -101,11 +182,28 @@ for directory in "${BASE_DIR}" "${CONFIG_DIR}" "${WEBAPPS_DIR}" "${TOMCAT_DIR}/l
     chown -R tomcat:tomcat "${directory}"
 done
 
+# Generate server.xml from the template, substituting the keystore password.
+# The keystore is recreated on every HTTPS start, so server.xml is regenerated
+# on every start to stay consistent with it.
+sed "s|_KEYSTORE_PASSWORD_|$(escape_xml_sed "${KEYSTORE_PASSWORD}")|g" \
+    /opt/hmdm/templates/server_template.xml > "${TOMCAT_DIR}/conf/server.xml"
+chown tomcat:tomcat "${TOMCAT_DIR}/conf/server.xml"
+
 if [ "${PROTOCOL}" = https ]; then
     if [ "${HTTPS_LETSENCRYPT:-true}" = true ]; then
         CERT_PATH=/etc/letsencrypt/live/${BASE_DOMAIN}
         echo "Looking for SSL keys in ${CERT_PATH}..."
+        cert_wait=0
         until [ -f "${CERT_PATH}/${HTTPS_PRIVKEY}" ]; do
+            if [ "${EXIT_FLAG}" -eq 1 ]; then
+                echo "Termination signal received while waiting for certificates." >&2
+                exit 0
+            fi
+            cert_wait=$((cert_wait + 5))
+            if [ "${cert_wait}" -ge "${STARTUP_TIMEOUT_CERT}" ]; then
+                echo "FATAL: certificate ${CERT_PATH}/${HTTPS_PRIVKEY} not found after ${STARTUP_TIMEOUT_CERT}s" >&2
+                exit 10
+            fi
             echo "Keys not found, waiting..."
             sleep 5
         done
@@ -141,18 +239,28 @@ if [ "${PROTOCOL}" = https ]; then
         -in "${CERT_PATH}/${HTTPS_CERT}" \
         -certfile "${CERT_PATH}/${HTTPS_FULLCHAIN}" \
         -name tomcat \
-        -passout pass:123456
+        -passout "pass:${KEYSTORE_PASSWORD}"
     mv "${TOMCAT_DIR}/ssl/hmdm.p12.tmp" "${TOMCAT_DIR}/ssl/hmdm.p12"
     chown tomcat:tomcat "${TOMCAT_DIR}/ssl/hmdm.p12"
     keytool -list \
         -keystore "${TOMCAT_DIR}/ssl/hmdm.p12" \
         -storetype PKCS12 \
-        -storepass 123456 \
+        -storepass "${KEYSTORE_PASSWORD}" \
         -alias tomcat >/dev/null
 fi
 
+pg_wait=0
 until PGPASSWORD="${SQL_PASS}" psql \
     -h "${SQL_HOST}" -p "${SQL_PORT}" -U "${SQL_USER}" -d "${SQL_BASE}" -c '\q' >/dev/null 2>&1; do
+    if [ "${EXIT_FLAG}" -eq 1 ]; then
+        echo "Termination signal received while waiting for PostgreSQL." >&2
+        exit 0
+    fi
+    pg_wait=$((pg_wait + 5))
+    if [ "${pg_wait}" -ge "${STARTUP_TIMEOUT_DB}" ]; then
+        echo "FATAL: PostgreSQL at ${SQL_HOST}:${SQL_PORT} not reachable after ${STARTUP_TIMEOUT_DB}s" >&2
+        exit 11
+    fi
     echo "Waiting for PostgreSQL at ${SQL_HOST}:${SQL_PORT}..."
     sleep 5
 done
@@ -160,9 +268,9 @@ done
 if [ ! -f "${BASE_DIR}/init.sql" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
     INIT_SQL_TMP=${BASE_DIR}/init.sql.tmp
     sed \
-        -e "s|_ADMIN_EMAIL_|${ADMIN_EMAIL}|g" \
-        -e "s|_HMDM_VERSION_|${CLIENT_VERSION}|g" \
-        -e "s|_HMDM_VARIANT_|${HMDM_VARIANT}|g" \
+        -e "s|_ADMIN_EMAIL_|$(escape_sed_replace "${ADMIN_EMAIL}")|g" \
+        -e "s|_HMDM_VERSION_|$(escape_sed_replace "${CLIENT_VERSION}")|g" \
+        -e "s|_HMDM_VARIANT_|$(escape_sed_replace "${HMDM_VARIANT}")|g" \
         "/opt/hmdm/templates/sql/hmdm_init.${INSTALL_LANGUAGE}.sql" > "${INIT_SQL_TMP}"
 
     grep -oE "https://h-mdm.com/files/[^' ),]+" "${INIT_SQL_TMP}" | sort -u | while IFS= read -r APK_URL; do
@@ -172,7 +280,7 @@ if [ ! -f "${BASE_DIR}/init.sql" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
         fi
     done
 
-    sed "s|https://h-mdm.com/files/|${PROTOCOL}://${BASE_DOMAIN}/files/|g" "${INIT_SQL_TMP}" > "${BASE_DIR}/init.sql"
+    sed "s|https://h-mdm.com/files/|$(escape_sed_replace "${PROTOCOL}://${BASE_DOMAIN}/files/")|g" "${INIT_SQL_TMP}" > "${BASE_DIR}/init.sql"
     rm -f "${INIT_SQL_TMP}"
     chown tomcat:tomcat "${BASE_DIR}/init.sql"
     chown -R tomcat:tomcat "${BASE_DIR}/files"
