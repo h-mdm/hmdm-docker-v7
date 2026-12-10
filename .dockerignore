@@ -3,3 +3,6 @@ volumes
 reset-hmdm.sh
 .env
 lib/
+kubernetes/
+*.md
+LICENSE

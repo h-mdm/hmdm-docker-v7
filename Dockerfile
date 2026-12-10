@@ -111,11 +111,14 @@ RUN apt-get update \
 
 COPY --from=runtime-libs /opt/hmdm/lib/ /opt/hmdm/lib/
 COPY templates/ /opt/hmdm/templates/
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY healthcheck.sh /usr/local/bin/healthcheck.sh
+COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chmod=0755 healthcheck.sh /usr/local/bin/healthcheck.sh
 
-RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh /usr/local/bin/healthcheck.sh \
-    && chown -R tomcat:tomcat /opt/hmdm /usr/local/tomcat
+# Tomcat only reads /opt/hmdm and the base Tomcat tree; chown just the paths it
+# writes to. A recursive chown over the whole tree would copy it into a new layer.
+RUN chown -R tomcat:tomcat /usr/local/tomcat/conf/Catalina /usr/local/tomcat/logs \
+        /usr/local/tomcat/temp /usr/local/tomcat/work /usr/local/tomcat/webapps \
+        /usr/local/tomcat/ssl
 
 EXPOSE 8080 8443 31000
 
