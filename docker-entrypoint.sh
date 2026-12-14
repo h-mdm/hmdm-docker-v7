@@ -52,6 +52,21 @@ STARTUP_TIMEOUT_CERT=${STARTUP_TIMEOUT_CERT:-120}
 # Keystore password used to protect the Tomcat PKCS12 keystore and to configure
 # server.xml. A random password is generated per start when it is not supplied.
 KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-$(openssl rand -base64 18)}
+# Export so the password reaches openssl/keytool via env: rather than on the
+# command line (where it would be visible in /proc/*/cmdline).
+export KEYSTORE_PASSWORD
+
+# Scheme of the public URL given to devices (base.url and initial APK URLs).
+# PROTOCOL only controls TLS inside the container. Empty = same as PROTOCOL.
+# Set to https when TLS is terminated outside the container (e.g. an Ingress).
+PUBLIC_PROTOCOL=${PUBLIC_PROTOCOL:-${PROTOCOL}}
+case "${PUBLIC_PROTOCOL}" in
+    http|https) ;;
+    *)
+        echo "FATAL: PUBLIC_PROTOCOL must be http or https, got '${PUBLIC_PROTOCOL}'" >&2
+        exit 1
+        ;;
+esac
 
 # Termination flag set by the SIGTERM/SIGINT trap during startup.
 EXIT_FLAG=0
@@ -116,7 +131,7 @@ if [ -f "${UPDATE_MANIFEST}" ]; then
         exit 1
     fi
     rm -rf "${INSTALLED_ROOT}"
-    install -o tomcat -g tomcat -m 0644 "${UPDATE_WAR}" "${INSTALLED_WAR}"
+    install -m 0644 "${UPDATE_WAR}" "${INSTALLED_WAR}"
     rm -f "${UPDATE_WAR}" "${UPDATE_MANIFEST}"
     WEB_UPDATE_APPLIED=true
 fi
@@ -141,25 +156,27 @@ fi
 
 if [ -z "${WEB_UPDATE_APPLIED}" ] && { [ ! -f "${INSTALLED_WAR}" ] || [ "${FORCE_RECONFIGURE}" = true ]; }; then
     rm -rf "${INSTALLED_ROOT}"
-    install -o tomcat -g tomcat -m 0644 "${CACHED_WAR}" "${INSTALLED_WAR}"
-fi
-
-if [ -d /opt/hmdm/lib ]; then
-    for library in /opt/hmdm/lib/*.jar; do
-        install -o tomcat -g tomcat -m 0644 "${library}" "${TOMCAT_DIR}/lib/"
-    done
+    install -m 0644 "${CACHED_WAR}" "${INSTALLED_WAR}"
 fi
 
 if [ ! -f "${BASE_DIR}/log4j-hmdm.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
     sed "s|_LOG_LEVEL_|$(escape_xml_sed "${LOG_LEVEL:-INFO}")|g" \
         /opt/hmdm/templates/conf/log4j_template.xml > "${BASE_DIR}/log4j-hmdm.xml.tmp"
-    install -o tomcat -g tomcat -m 0644 "${BASE_DIR}/log4j-hmdm.xml.tmp" "${BASE_DIR}/log4j-hmdm.xml"
+    install -m 0644 "${BASE_DIR}/log4j-hmdm.xml.tmp" "${BASE_DIR}/log4j-hmdm.xml"
     rm -f "${BASE_DIR}/log4j-hmdm.xml.tmp"
 fi
 
 if [ ! -f "${BASE_DIR}/emails/en/recovery_body.txt" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
-    rm -rf "${BASE_DIR}/emails"
-    cp -R /opt/hmdm/templates/emails "${BASE_DIR}/emails"
+    # The emails directory may be a separate mount point (subPath in Kubernetes);
+    # never `rm -rf` the mount point itself (EBUSY). Reset only its contents, or
+    # copy without overwriting existing files on a first start.
+    mkdir -p "${BASE_DIR}/emails"
+    if [ "${FORCE_RECONFIGURE}" = true ]; then
+        find "${BASE_DIR}/emails" -mindepth 1 -delete
+        cp -R /opt/hmdm/templates/emails/. "${BASE_DIR}/emails/"
+    else
+        cp -Rn /opt/hmdm/templates/emails/. "${BASE_DIR}/emails/"
+    fi
     chown -R tomcat:tomcat "${BASE_DIR}/emails"
 fi
 
@@ -170,10 +187,10 @@ if [ ! -f "${CONFIG_DIR}/ROOT.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
         -e "s|_SQL_BASE_|$(escape_xml_sed "${SQL_BASE}")|g" \
         -e "s|_SQL_USER_|$(escape_xml_sed "${SQL_USER}")|g" \
         -e "s|_SQL_PASS_|$(escape_xml_sed "${SQL_PASS}")|g" \
-        -e "s|_PROTOCOL_|$(escape_xml_sed "${PROTOCOL}")|g" \
+        -e "s|_PROTOCOL_|$(escape_xml_sed "${PUBLIC_PROTOCOL}")|g" \
         -e "s|_BASE_DOMAIN_|$(escape_xml_sed "${BASE_DOMAIN}")|g" \
         -e "s|_SHARED_SECRET_|$(escape_xml_sed "${SHARED_SECRET}")|g" \
-        -e "s|_APK_TRUSTED_URL_|$(escape_xml_sed "${APK_TRUSTED_URL:-${PROTOCOL}://${BASE_DOMAIN}}")|g" \
+        -e "s|_APK_TRUSTED_URL_|$(escape_xml_sed "${APK_TRUSTED_URL:-${PUBLIC_PROTOCOL}://${BASE_DOMAIN}}")|g" \
         -e "s|_LANGUAGE_|$(escape_xml_sed "${INSTALL_LANGUAGE}")|g" \
         -e "s|_SECURE_ENROLLMENT_|$(escape_xml_sed "${SECURE_ENROLLMENT:-0}")|g" \
         -e "s|_MQTT_PORT_|$(escape_xml_sed "${MQTT_PORT:-31000}")|g" \
@@ -266,13 +283,13 @@ if [ "${PROTOCOL}" = https ]; then
         -in "${CERT_PATH}/${HTTPS_CERT}" \
         -certfile "${CERT_PATH}/${HTTPS_FULLCHAIN}" \
         -name tomcat \
-        -passout "pass:${KEYSTORE_PASSWORD}"
+        -passout "env:KEYSTORE_PASSWORD"
     mv "${TOMCAT_DIR}/ssl/hmdm.p12.tmp" "${TOMCAT_DIR}/ssl/hmdm.p12"
     chown tomcat:tomcat "${TOMCAT_DIR}/ssl/hmdm.p12"
     keytool -list \
         -keystore "${TOMCAT_DIR}/ssl/hmdm.p12" \
         -storetype PKCS12 \
-        -storepass "${KEYSTORE_PASSWORD}" \
+        -storepass:env KEYSTORE_PASSWORD \
         -alias tomcat >/dev/null
 fi
 
@@ -307,7 +324,7 @@ if [ ! -f "${BASE_DIR}/init.sql" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
         fi
     done
 
-    sed "s|https://h-mdm.com/files/|$(escape_sed_replace "${PROTOCOL}://${BASE_DOMAIN}/files/")|g" "${INIT_SQL_TMP}" > "${BASE_DIR}/init.sql"
+    sed "s|https://h-mdm.com/files/|$(escape_sed_replace "${PUBLIC_PROTOCOL}://${BASE_DOMAIN}/files/")|g" "${INIT_SQL_TMP}" > "${BASE_DIR}/init.sql"
     rm -f "${INIT_SQL_TMP}"
     chown tomcat:tomcat "${BASE_DIR}/init.sql"
     chown -R tomcat:tomcat "${BASE_DIR}/files"

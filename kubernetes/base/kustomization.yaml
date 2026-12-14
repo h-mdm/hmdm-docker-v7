@@ -9,3 +9,11 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+
+# Single place to change the image tag: `kustomize edit set image
+# freepoint360/hmdm=headwindmdm/hmdm:<tag>`. Keep in sync with Dockerfile and
+# .env.example.
+images:
+  - name: freepoint360/hmdm
+    newName: freepoint360/hmdm
+    newTag: 7.06.1.13-ubuntu24-tomcat11

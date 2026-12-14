@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hmdm-config
+  namespace: hmdm
+data:
+  # Public URL scheme reported to devices (base.url, initial APK URLs).
+  PUBLIC_PROTOCOL: "https"
+  # Source CIDR of the Ingress controller so HMDM trusts X-Forwarded-For.
+  PROXY_ADDRESSES: "10.0.0.0/8"

@@ -48,6 +48,10 @@ ENV SQL_USER=hmdm
 ENV SQL_PASS=Ch@nGeMe
 
 ENV PROTOCOL=https
+
+# Scheme of the public URL (base.url, APK links). Empty = same as PROTOCOL.
+# Set to https when TLS is terminated outside the container (e.g. at an Ingress).
+ENV PUBLIC_PROTOCOL=
 #ENV BASE_DOMAIN=your-domain.com
 
 # Set this parameter to your local IP address
@@ -105,12 +109,14 @@ RUN apt-get update \
        wget \
        unzip \
     && rm -rf /var/lib/apt/lists/* \
-    && (id tomcat >/dev/null 2>&1 || useradd --system --home-dir /usr/local/tomcat --shell /usr/sbin/nologin tomcat) \
+    && (getent group tomcat >/dev/null || groupadd --system --gid 999 tomcat) \
+    && (id tomcat >/dev/null 2>&1 || useradd --system --uid 999 --gid 999 --home-dir /usr/local/tomcat --shell /usr/sbin/nologin tomcat) \
+    && test "$(id -u tomcat)" = 999 && test "$(id -g tomcat)" = 999 \
     && mkdir -p /opt/hmdm/templates /usr/local/tomcat/ssl \
     && rm -rf /usr/local/tomcat/webapps/* \
     && mkdir -p /usr/local/tomcat/conf/Catalina/localhost /usr/local/tomcat/work/cache
 
-COPY --from=runtime-libs /opt/hmdm/lib/ /opt/hmdm/lib/
+COPY --from=runtime-libs --chmod=0644 /opt/hmdm/lib/ /usr/local/tomcat/lib/
 COPY templates/ /opt/hmdm/templates/
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY --chmod=0755 healthcheck.sh /usr/local/bin/healthcheck.sh
@@ -119,7 +125,8 @@ COPY --chmod=0755 healthcheck.sh /usr/local/bin/healthcheck.sh
 # writes to. A recursive chown over the whole tree would copy it into a new layer.
 RUN chown -R tomcat:tomcat /usr/local/tomcat/conf/Catalina /usr/local/tomcat/logs \
         /usr/local/tomcat/temp /usr/local/tomcat/work /usr/local/tomcat/webapps \
-        /usr/local/tomcat/ssl
+        /usr/local/tomcat/ssl \
+    && chown tomcat:tomcat /usr/local/tomcat/conf /usr/local/tomcat/conf/server.xml
 
 EXPOSE 8080 8443 31000
 

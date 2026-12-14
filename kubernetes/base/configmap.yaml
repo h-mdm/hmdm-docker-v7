@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/part-of: hmdm
 data:
   # URL of the HMDM WAR to install. Required.
-  HMDM_URL: "https://h-mdm.com/files/hmdm-7.05.2-os.war"
+  HMDM_URL: "https://h-mdm.com/files/hmdm-7.06.1-os.war"
 
   # Public hostname used by HMDM (base.url and initial APK URLs). Required.
   # Must match the Ingress host and resolve to the Ingress/Gateway.
@@ -25,13 +25,18 @@ data:
   # use overlays/https-ingress-tls (the pod serves plain HTTP on 8080).
   PROTOCOL: "http"
 
+  # Public URL scheme reported to devices (base.url, initial APK URLs). Empty =
+  # same as PROTOCOL. Set to https when TLS is terminated at the Ingress while
+  # PROTOCOL stays http (overlays/https-ingress-tls sets this for you).
+  # PUBLIC_PROTOCOL: "https"
+
   # Kubernetes mode: true = expect split PVC mounts (work/files, work/plugins)
   # and skip the /etc/hosts update. Keep true for this deployment.
   K8S_MODE: "true"
 
   ADMIN_EMAIL: "info@example.com"
   HMDM_VARIANT: "os"
-  CLIENT_VERSION: "6.40"
+  CLIENT_VERSION: "6.42"
   INSTALL_LANGUAGE: "en"
 
   # HMDM MQTT endpoint port (binds inside the container).

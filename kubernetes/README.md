@@ -55,14 +55,14 @@ The Deployment injects the ConfigMap via `envFrom` and each secret via
 
 ### Image
 
-`base/deployment.yaml` uses the dev tag `freepoint360/hmdm:7.05.2.10-ubuntu24-tomcat11`
+`base/deployment.yaml` uses the dev tag `freepoint360/hmdm:7.06.1.13-ubuntu24-tomcat11`
 (matching `.env.example`). For production, set the public image, for example:
 
 ```bash
-cd kubernetes/base && kustomize edit set image hmdm=headwindmdm/hmdm:7.05.2
+cd kubernetes/base && kustomize edit set image freepoint360/hmdm=headwindmdm/hmdm:<tag>
 ```
 
-or edit the `image:` field directly.
+or edit the `images:` block in `base/kustomization.yaml`.
 
 ## Storage layout
 
@@ -100,22 +100,19 @@ kubectl apply -k kubernetes/overlays/https-ingress-tls
 Before applying, set `BASE_DOMAIN` (ConfigMap) and the Ingress host to your real
 domain.
 
-## TLS modes and a known limitation
+## TLS modes
 
 - **HTTP** (`base`, `overlays/http`): `PROTOCOL=http`, port 8080, no TLS.
 - **HTTPS at the Ingress** (`overlays/https-ingress-tls`): cert-manager issues a
   certificate for the Ingress host; the pod keeps `PROTOCOL=http` and serves
   plain HTTP on 8080.
 
-The current image uses `PROTOCOL` for **both** in-container TLS and the public
-URL scheme (`base.url` in `ROOT.xml`, initial APK URLs in `init.sql`). As a
-result, when TLS is terminated at the Ingress the pod still generates `http://`
-URLs for devices. Until the image decouples the public URL scheme from
-in-container TLS, either:
-
-- accept `http://` device URLs behind an Ingress HTTP→HTTPS redirect, or
-- run TLS inside the container (`PROTOCOL=https`) and supply certificates via a
-  Secret/CSI (not covered by these overlays).
+`PROTOCOL` controls TLS **inside** the container. The public URL scheme that the
+server reports to devices (`base.url` in `ROOT.xml`, initial APK URLs in
+`init.sql`) is controlled separately by `PUBLIC_PROTOCOL`, which defaults to
+`PROTOCOL`. When TLS is terminated at the Ingress, keep `PROTOCOL=http` and set
+`PUBLIC_PROTOCOL=https` (the `https-ingress-tls` overlay does this), so devices
+receive `https://` URLs while the pod serves plain HTTP internally.
 
 ## MQTT
 
