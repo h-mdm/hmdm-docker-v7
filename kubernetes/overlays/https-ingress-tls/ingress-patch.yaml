@@ -8,5 +8,5 @@ metadata:
 spec:
   tls:
     - hosts:
-        - mdm.example.com
+        - hmdm7.free2www.win
       secretName: hmdm-tls

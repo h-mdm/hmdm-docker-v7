@@ -1,0 +1,88 @@
+# Standalone PostgreSQL for the HMDM V7 deployment. PostgreSQL is managed
+# outside the HMDM kustomize overlays (see kubernetes/README.md), so this file
+# is applied separately. The database is backed by a PVC so it survives pod
+# restarts.
+#
+#   kubectl apply -f kubernetes/postgres.yaml
+#
+# Runs as non-root (UID/GID 999) to satisfy the `restricted` Pod Security
+# Standard enforced on the `hmdm` namespace. PGDATA points at a subdirectory of
+# the volume mount so the entrypoint can chown/chmod it as the non-root user.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql
+  namespace: hmdm
+  labels:
+    app.kubernetes.io/name: postgresql
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: postgresql
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgresql
+  namespace: hmdm
+  labels:
+    app.kubernetes.io/name: postgresql
+spec:
+  serviceName: postgresql
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgresql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgresql
+    spec:
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              value: hmdm
+            # Must match SQL_PASS in kubernetes/base/secret.yaml.
+            - name: POSTGRES_PASSWORD
+              value: change-me-to-a-strong-random-password
+            - name: POSTGRES_DB
+              value: hmdm
+            # Keep the data in a subdirectory so the non-root entrypoint can
+            # chown/chmod it; the volume mount point itself is group-writable
+            # via fsGroup but not owned by UID 999.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 1Gi

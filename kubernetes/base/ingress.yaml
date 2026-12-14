@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/part-of: hmdm
 spec:
   rules:
-    - host: mdm.example.com
+    - host: hmdm7.free2www.win
       http:
         paths:
           - path: /

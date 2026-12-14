@@ -17,7 +17,7 @@ data:
 
   # Public hostname used by HMDM (base.url and initial APK URLs). Required.
   # Must match the Ingress host and resolve to the Ingress/Gateway.
-  BASE_DOMAIN: "mdm.example.com"
+  BASE_DOMAIN: "hmdm7.free2www.win"
 
   # PostgreSQL connection. PostgreSQL is managed OUTSIDE these manifests (see
   # README). Point SQL_HOST at your database Service or host.
