@@ -9,7 +9,7 @@ metadata:
 spec:
   # The image supports exactly one replica (shared files/plugins, MQTT sessions,
   # database migrations). Do not scale horizontally without a separate design
-  # review (see CONTAINER_CONTRACT.md).
+  # review.
   replicas: 1
   strategy:
     # A RWO PVC cannot be attached to two pods at once; replace, don't roll.

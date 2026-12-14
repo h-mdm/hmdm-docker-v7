@@ -1,6 +1,6 @@
 # HMDM V7 — Kubernetes deployment
 
-Kubernetes manifests for the HMDM V7 image, derived from `CONTAINER_CONTRACT.md`.
+Kubernetes manifests for the HMDM V7 image.
 These manifests deploy **one** HMDM replica against an **externally managed**
 PostgreSQL database. PostgreSQL, certificate issuance, storage classes and
 external routing are operator responsibilities and are not created here.
@@ -158,8 +158,7 @@ Port 8080 is always opened by Tomcat (the HTTPS connector is only defined when
 ## Constraints
 
 - Exactly **one** replica. Horizontal scaling needs a separate design review
-  (shared files/plugins, MQTT sessions, DB migrations) — see
-  `CONTAINER_CONTRACT.md`.
+  (shared files/plugins, MQTT sessions, DB migrations).
 - The Pod runs as non-root (`runAsNonRoot: true`, UID/GID 999) under Pod
   Security Standard `restricted`; a read-only root filesystem and a `USER tomcat`
   directive in the Dockerfile remain future hardening work.
