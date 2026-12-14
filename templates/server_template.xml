@@ -25,7 +25,7 @@
   <Listener className="org.apache.catalina.security.SecurityListener" />
   -->
   <!-- TLS is handled by Java JSSE; certificates are supplied as PKCS12. -->
-  <Listener className="org.apache.catalina.core.AprLifecycleListener" SSLEngine="off" />
+  <Listener className="org.apache.catalina.core.AprLifecycleListener" SSLEngine="on" />
   <!-- Prevent memory leaks due to use of particular java/javax APIs-->
   <Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener" />
   <Listener className="org.apache.catalina.mbeans.GlobalResourcesLifecycleListener" />
@@ -76,26 +76,10 @@
                connectionTimeout="20000"
                redirectPort="8443" />
     -->
-    <!-- Define an SSL/TLS HTTP/1.1 Connector on port 8443
-         This connector uses the NIO implementation. The default
-         SSLImplementation will depend on the presence of the APR/native
-         library and the useOpenSSL attribute of the
-         AprLifecycleListener.
-         Either JSSE or OpenSSL style configuration may be used regardless of
-         the SSLImplementation selected. JSSE style configuration is used below.
-    -->
-    <Connector port="8443"
-               protocol="org.apache.coyote.http11.Http11NioProtocol"
-               sslImplementationName="org.apache.tomcat.util.net.jsse.JSSEImplementation"
-               maxThreads="150" SSLEnabled="true">
-        <SSLHostConfig>
-            <Certificate
-                certificateKeystoreFile="/usr/local/tomcat/ssl/hmdm.p12"
-                certificateKeystoreType="PKCS12"
-                certificateKeystorePassword="_KEYSTORE_PASSWORD_"
-                certificateKeyAlias="tomcat" />
-        </SSLHostConfig>
-    </Connector>
+    <!-- HTTPS connector (port 8443) is spliced in by the entrypoint only when
+         PROTOCOL=https; in HTTP mode the marker below is dropped so Tomcat does
+         not initialize an HTTPS connector without a keystore. -->
+    <!--_HTTPS_CONNECTOR_-->
     <!-- Define an SSL/TLS HTTP/1.1 Connector on port 8443 with HTTP/2
          This connector uses the APR/native implementation which always uses
          OpenSSL for TLS.

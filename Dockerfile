@@ -37,6 +37,8 @@ ENV SHARED_SECRET=changeme-C3z9vi54
 ENV HMDM_VARIANT=os
 ENV DOWNLOAD_CREDENTIALS=
 ENV HMDM_URL=https://h-mdm.com/files/hmdm-7.06.1-$HMDM_VARIANT.war
+# Optional SHA-256 of the WAR at HMDM_URL. Empty = skip verification.
+ENV HMDM_URL_SHA256=
 ENV CLIENT_VERSION=6.42
 
 ENV SQL_HOST=postgresql
@@ -132,7 +134,7 @@ EXPOSE 8080 8443 31000
 
 # The start period covers WAR download and HMDM initialization before the
 # health check begins counting failures.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=5 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=300s --retries=5 \
     CMD /usr/local/bin/healthcheck.sh
 
 WORKDIR /usr/local/tomcat

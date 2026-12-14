@@ -1,0 +1,14 @@
+    <!-- Define an SSL/TLS HTTP/1.1 Connector on port 8443
+         This connector uses the NIO implementation with JSSE. -->
+    <Connector port="8443"
+               protocol="org.apache.coyote.http11.Http11NioProtocol"
+               sslImplementationName="org.apache.tomcat.util.net.jsse.JSSEImplementation"
+               maxThreads="150" SSLEnabled="true">
+        <SSLHostConfig>
+            <Certificate
+                certificateKeystoreFile="/usr/local/tomcat/ssl/hmdm.p12"
+                certificateKeystoreType="PKCS12"
+                certificateKeystorePassword="_KEYSTORE_PASSWORD_"
+                certificateKeyAlias="tomcat" />
+        </SSLHostConfig>
+    </Connector>

@@ -173,6 +173,26 @@ if [ ! -f "${CACHED_WAR}" ]; then
         rm -f "${WAR_TMP}"
         exit 0
     fi
+    if [ -n "${HMDM_URL_SHA256:-}" ]; then
+        WAR_SHA256=$(printf '%s' "${HMDM_URL_SHA256}" | tr 'A-F' 'a-f')
+        case "${WAR_SHA256}" in
+            *[!0-9a-f]*)
+                echo "FATAL: HMDM_URL_SHA256 must be 64 hexadecimal characters" >&2
+                rm -f "${WAR_TMP}"
+                exit 12
+                ;;
+        esac
+        if [ "${#WAR_SHA256}" -ne 64 ]; then
+            echo "FATAL: HMDM_URL_SHA256 must be 64 hexadecimal characters" >&2
+            rm -f "${WAR_TMP}"
+            exit 12
+        fi
+        if ! printf '%s  %s\n' "${WAR_SHA256}" "${WAR_TMP}" | sha256sum -c - >/dev/null 2>&1; then
+            echo "FATAL: SHA-256 of the downloaded WAR does not match HMDM_URL_SHA256" >&2
+            rm -f "${WAR_TMP}"
+            exit 12
+        fi
+    fi
     mv "${WAR_TMP}" "${CACHED_WAR}"
 fi
 
@@ -250,10 +270,21 @@ if [ "${IS_ROOT}" -eq 1 ]; then
     done
 fi
 
-# Generate server.xml from the template, substituting the keystore password.
-# The keystore is recreated on every HTTPS start, so server.xml is regenerated
-# on every start to stay consistent with it.
-sed "s|_KEYSTORE_PASSWORD_|$(escape_xml_sed "${KEYSTORE_PASSWORD}")|g" \
+# Generate server.xml. The HTTPS connector is spliced in only when
+# PROTOCOL=https; in HTTP mode the marker is dropped so Tomcat does not
+# initialize an HTTPS connector (and log SEVERE) without a keystore. The
+# keystore is recreated on every HTTPS start, so server.xml is regenerated on
+# every start to stay consistent with it.
+HTTPS_CONNECTOR_FILE="${TOMCAT_DIR}/ssl/https_connector.xml"
+if [ "${PROTOCOL}" = https ]; then
+    sed "s|_KEYSTORE_PASSWORD_|$(escape_xml_sed "${KEYSTORE_PASSWORD}")|g" \
+        /opt/hmdm/templates/https_connector_template.xml > "${HTTPS_CONNECTOR_FILE}"
+else
+    : > "${HTTPS_CONNECTOR_FILE}"
+fi
+awk -v frag="${HTTPS_CONNECTOR_FILE}" \
+    '/<!--_HTTPS_CONNECTOR_-->/ { while ((getline line < frag) > 0) print line; next }
+     { print }' \
     /opt/hmdm/templates/server_template.xml > "${TOMCAT_DIR}/conf/server.xml"
 own tomcat:tomcat "${TOMCAT_DIR}/conf/server.xml"
 
