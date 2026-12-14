@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: hmdm-mqtt
+  namespace: hmdm
+  labels:
+    app.kubernetes.io/name: hmdm
+    app.kubernetes.io/part-of: hmdm
+spec:
+  # servicelb (klipper) publishes the port on the node via hostPort. To use a
+  # NodePort instead, set type: NodePort and add nodePort: 31000 to the port.
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: hmdm
+  ports:
+    - name: mqtt
+      port: 31000
+      targetPort: mqtt
+      protocol: TCP

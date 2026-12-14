@@ -51,9 +51,11 @@ services:
   hmdm:
     image: ${HMDM_IMAGE}
     pull_policy: missing
+    restart: unless-stopped
+    stop_grace_period: 60s
     ports:
       - ${HMDM_PORT:-443}:${HMDM_CONTAINER_PORT:-8443}
-      - 31000:31000
+      - ${MQTT_PORT:-31000}:${MQTT_PORT:-31000}
     volumes:
       - ./volumes/work:/usr/local/tomcat/work
       - ./volumes/letsencrypt:/etc/letsencrypt
@@ -92,3 +94,19 @@ services:
       HTTPS_CERT: ${HTTPS_CERT}
       HTTPS_FULLCHAIN: ${HTTPS_FULLCHAIN}
       HTTPS_PRIVKEY: ${HTTPS_PRIVKEY}
+      KEYSTORE_PASSWORD: ${KEYSTORE_PASSWORD:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SSL: ${SMTP_SSL:-0}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-1}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      MQTT_PORT: ${MQTT_PORT:-31000}
+      PROXY_ADDRESSES: ${PROXY_ADDRESSES:-}
+      PROXY_IP_HEADER: ${PROXY_IP_HEADER:-X-Forwarded-For}
+      STARTUP_TIMEOUT_DB: ${STARTUP_TIMEOUT_DB:-300}
+      STARTUP_TIMEOUT_CERT: ${STARTUP_TIMEOUT_CERT:-120}
+      SECURE_ENROLLMENT: ${SECURE_ENROLLMENT:-0}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HMDM_URL_SHA256: ${HMDM_URL_SHA256:-}

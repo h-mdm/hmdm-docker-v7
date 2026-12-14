@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# k3s overlay: Traefik ingress class, cert-manager TLS terminated at the
+# Ingress, and an MQTT Service exposed through servicelb. For other clusters
+# (nginx ingress, MetalLB, Gateway API) create a separate overlay instead of
+# changing base.
+#
+#   kubectl apply -k kubernetes/overlays/k3s
+resources:
+  - ../https-ingress-tls
+  - mqtt-service.yaml
+
+patches:
+  - path: ingress-traefik.yaml
+  - path: configmap-k3s.yaml

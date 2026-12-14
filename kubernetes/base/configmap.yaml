@@ -10,6 +10,11 @@ data:
   # URL of the HMDM WAR to install. Required.
   HMDM_URL: "https://h-mdm.com/files/hmdm-7.06.1-os.war"
 
+  # Optional SHA-256 of the WAR at HMDM_URL. Empty = skip verification. When
+  # set, the entrypoint fails startup (exit code 12) if the download does not
+  # match.
+  # HMDM_URL_SHA256: ""
+
   # Public hostname used by HMDM (base.url and initial APK URLs). Required.
   # Must match the Ingress host and resolve to the Ingress/Gateway.
   BASE_DOMAIN: "mdm.example.com"
@@ -42,9 +47,8 @@ data:
   # HMDM MQTT endpoint port (binds inside the container).
   MQTT_PORT: "31000"
 
-  # URL prefix for trusted APK hash caching. The current image defaults an
-  # empty value to https://h-mdm.com. For LAN/air-gapped deployments set this
-  # to your server URL (http://BASE_DOMAIN or https://BASE_DOMAIN).
+  # URL prefix for trusted APK hash caching. Empty defaults to
+  # PUBLIC_PROTOCOL://BASE_DOMAIN (i.e. APKs served by this server).
   APK_TRUSTED_URL: ""
 
   # Require device configuration requests to be signed (1) or allow unsigned (0).

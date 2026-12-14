@@ -21,9 +21,10 @@ virtual machine using the most common options described below.
 Before building the image, review the default variables (in particular the 
 Headwind MDM URL) in the Dockerfile and change them if required.
 
-The build command is:
+The build requires BuildKit (the Dockerfile uses `COPY --chmod`). On modern
+Docker this is the default; on older setups use `DOCKER_BUILDKIT=1`.
 
-    docker build -t headwindmdm/hmdm:7.0.5 .
+    DOCKER_BUILDKIT=1 docker build -t headwindmdm/hmdm:7.06.1.14-ubuntu24-tomcat11 .
 
 ## Prerequisites
 
@@ -241,6 +242,21 @@ BASE_DOMAIN=<server-ip>
 Certificate files are not required in HTTP mode. If the server is behind NAT, set `LOCAL_IP` to its private address. Open HMDM at `http://<server-ip>/` after starting the services.
 
 Keep the database and application-data volumes when recreating containers. Do not use `docker compose down -v` unless you intend to delete them.
+
+## Kubernetes / k3s
+
+Kubernetes manifests live under `kubernetes/` (see `kubernetes/README.md` for
+the layout, prerequisites and applying instructions). The image is dual-mode:
+it runs as root under Docker Compose (bind mounts and migrated V5 data need
+`chown`) and as the non-root `tomcat` user (UID/GID 999) under Kubernetes
+(`runAsNonRoot: true`, Pod Security Standard `restricted`).
+
+For k3s, apply the `kubernetes/overlays/k3s` overlay, which uses Traefik for
+ingress, cert-manager for TLS, and servicelb for MQTT.
+
+`update-web-app-docker.sh` is a manual host utility for a web-panel WAR update;
+it is not copied into the image and is not used by the entrypoint (the
+entrypoint applies the `hmdm_web_update_manifest.txt` itself).
 
 
 

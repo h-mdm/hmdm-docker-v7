@@ -5,9 +5,9 @@ These manifests deploy **one** HMDM replica against an **externally managed**
 PostgreSQL database. PostgreSQL, certificate issuance, storage classes and
 external routing are operator responsibilities and are not created here.
 
-> These manifests target the image *after* Phase 1 hardening
-> (`healthcheck.sh`, bounded startup waits, escaped template substitution). They
-> still expect the entrypoint to run as **root** — `runAsNonRoot` is Phase 3.
+> These manifests run the image as non-root (`runAsNonRoot: true`, UID/GID 999)
+> under Pod Security Standard `restricted`. The entrypoint is dual-mode: it runs
+> as root in Docker Compose and as the non-root `tomcat` user in Kubernetes.
 
 ## Prerequisites
 
@@ -28,7 +28,8 @@ kubernetes/
 │                               # Service, Ingress
 ├── overlays/
 │   ├── http/                   # PROTOCOL=http (explicit variant)
-│   └── https-ingress-tls/      # TLS terminated at the Ingress (cert-manager)
+│   ├── https-ingress-tls/      # TLS terminated at the Ingress (cert-manager)
+│   └── k3s/                    # k3s: Traefik + cert-manager + MQTT via servicelb
 └── README.md
 ```
 
@@ -117,25 +118,30 @@ receive `https://` URLs while the pod serves plain HTTP internally.
 ## MQTT
 
 The MQTT endpoint (TCP `31000`) is on the `Service` but is **not** routable
-through an HTTP Ingress. To expose it to devices, add a `NodePort`/`LoadBalancer`
-Service, for example:
+through an HTTP Ingress. The `overlays/k3s` overlay adds a `hmdm-mqtt` Service of
+type `LoadBalancer` (servicelb) for this; on other clusters add the equivalent
+`NodePort`/`LoadBalancer` Service yourself.
 
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: hmdm-mqtt
-  namespace: hmdm
-spec:
-  type: LoadBalancer
-  selector:
-    app.kubernetes.io/name: hmdm
-  ports:
-    - name: mqtt
-      port: 31000
-      targetPort: mqtt
-      protocol: TCP
+## k3s
+
+For a k3s cluster, apply the k3s overlay:
+
+```bash
+kubectl apply -k kubernetes/overlays/k3s
 ```
+
+This overlay:
+
+- sets `ingressClassName: traefik` (k3s default ingress controller);
+- uses cert-manager (prerequisite: install cert-manager and a `ClusterIssuer`,
+  e.g. `letsencrypt-prod`) to terminate TLS at the Ingress;
+- adds a `hmdm-mqtt` `LoadBalancer` Service (servicelb/klipper) so devices can
+  reach MQTT on `31000` — ensure port 31000 is free on the node;
+- sets `PROXY_ADDRESSES` to the default k3s pod CIDR `10.42.0.0/16` so HMDM
+  trusts `X-Forwarded-For` from Traefik (narrow or extend it if your pod CIDR
+  differs; check Traefik access logs for the real source address).
+
+For air-gapped installs, import the image with `k3s ctr images import`.
 
 ## Probes
 
@@ -145,8 +151,8 @@ spec:
 | readiness | `httpGet / :8080` | `periodSeconds: 15`, `failureThreshold: 3` | — |
 | liveness | `httpGet / :8080` | `periodSeconds: 60`, `failureThreshold: 3` | — |
 
-Port 8080 is always opened by Tomcat (both HTTP and HTTPS connectors are defined
-in `server.xml`), so these probes work in both modes. Increase the startup
+Port 8080 is always opened by Tomcat (the HTTPS connector is only defined when
+`PROTOCOL=https`), so these probes work in both modes. Increase the startup
 `failureThreshold` if WAR/APK downloads routinely exceed ~5 minutes.
 
 ## Constraints
@@ -154,7 +160,8 @@ in `server.xml`), so these probes work in both modes. Increase the startup
 - Exactly **one** replica. Horizontal scaling needs a separate design review
   (shared files/plugins, MQTT sessions, DB migrations) — see
   `CONTAINER_CONTRACT.md`.
-- The entrypoint runs as root (chown, WAR install). `runAsNonRoot`, read-only
-  root filesystem and `USER tomcat` are Phase 3 hardening and are not set here.
+- The Pod runs as non-root (`runAsNonRoot: true`, UID/GID 999) under Pod
+  Security Standard `restricted`; a read-only root filesystem and a `USER tomcat`
+  directive in the Dockerfile remain future hardening work.
 - PostgreSQL is external and must be reachable at `SQL_HOST:SQL_PORT`; keep it
   private (do not expose port 5432).
