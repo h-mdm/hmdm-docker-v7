@@ -94,23 +94,28 @@ spec:
             - name: logs
               mountPath: /usr/local/tomcat/work/logs
           startupProbe:
-            # The whole init (WAR download, DB wait, APK download) must finish
-            # before Tomcat opens 8080. 30 * 10s = ~5 minutes.
-            tcpSocket:
+            # Wait until HMDM actually serves HTTP 200 (not just until Tomcat
+            # opens the port), so liveness/readiness don't start early and log
+            # spurious timeouts. 30 * 10s = ~5 minutes.
+            httpGet:
+              path: /
               port: http
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 15
+            timeoutSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 60
+            timeoutSeconds: 5
             failureThreshold: 3
           resources:
             requests:
