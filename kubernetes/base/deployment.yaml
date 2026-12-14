@@ -23,17 +23,26 @@ spec:
         app.kubernetes.io/name: hmdm
     spec:
       terminationGracePeriodSeconds: 60
+      automountServiceAccountToken: false
+      enableServiceLinks: false
       securityContext:
-        # GID of the `tomcat` user in the image (uid=999 gid=999). The entrypoint
-        # still runs as root in Phase 2 and performs chown, so runAsNonRoot is
-        # intentionally NOT set here (that is Phase 3 hardening).
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
         fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: hmdm
           # Dev tag matching .env.example. For production, override to the public
           # image, e.g. headwindmdm/hmdm:7.05.2.
-          image: freepoint360/hmdm:7.06.1.13-ubuntu24-tomcat11
+          image: freepoint360/hmdm:7.06.1.14-ubuntu24-tomcat11
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 8080

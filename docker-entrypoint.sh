@@ -21,6 +21,22 @@ escape_xml_sed() {
     escape_sed_replace "$(escape_xml "$1")"
 }
 
+# The entrypoint runs in two modes: as root (Docker Compose, where bind mounts
+# and migrated V5 data need chown) and as the tomcat user (Kubernetes, where
+# ownership is fixed by image layers + fsGroup). IS_ROOT selects the branch.
+IS_ROOT=0
+if [ "$(id -u)" -eq 0 ]; then
+    IS_ROOT=1
+fi
+
+# Owner changes make sense only for root. Under non-root the owner is already
+# correct (image layers built for tomcat 999, volumes covered by fsGroup).
+own() {
+    if [ "${IS_ROOT}" -eq 1 ]; then
+        chown "$@"
+    fi
+}
+
 : "${HMDM_URL:?HMDM_URL must be set}"
 : "${BASE_DOMAIN:?BASE_DOMAIN must be set}"
 : "${SHARED_SECRET:?SHARED_SECRET must be set}"
@@ -83,12 +99,18 @@ if [ "${K8S_MODE}" = true ]; then
     # (and work/emails when email templates are customized), with cache/logs on
     # emptyDir. Fail fast on a missing or read-only data directory and warn about
     # layout mismatches so data loss is not silent.
+    if [ "${IS_ROOT}" -eq 1 ]; then
+        echo "WARNING: running as root in Kubernetes mode; set runAsUser/runAsGroup: 999 in the Pod securityContext." >&2
+    fi
     if grep -qs "[[:space:]]${BASE_DIR}[[:space:]]" /proc/mounts; then
         echo "WARNING: ${BASE_DIR} is a broad mount; in Kubernetes mode prefer separate PVCs on work/files and work/plugins." >&2
     fi
     for data_dir in "${BASE_DIR}/files" "${BASE_DIR}/plugins"; do
         if [ ! -d "${data_dir}" ] || [ ! -w "${data_dir}" ]; then
-            echo "FATAL: ${data_dir} is missing or not writable. Mount a PVC there in Kubernetes mode." >&2
+            echo "FATAL: ${data_dir} is missing or not writable by uid $(id -u) gid $(id -g)." >&2
+            echo "Hint: set runAsUser/fsGroup to 999 and create the data directories with an" >&2
+            echo "initContainer running as uid 999 (see kubernetes/README.md); subPath" >&2
+            echo "directories created by kubelet are root-owned and not covered by fsGroup." >&2
             exit 1
         fi
         if ! grep -qs "[[:space:]]${data_dir}[[:space:]]" /proc/mounts; then
@@ -177,7 +199,7 @@ if [ ! -f "${BASE_DIR}/emails/en/recovery_body.txt" ] || [ "${FORCE_RECONFIGURE}
     else
         cp -Rn /opt/hmdm/templates/emails/. "${BASE_DIR}/emails/"
     fi
-    chown -R tomcat:tomcat "${BASE_DIR}/emails"
+    own -R tomcat:tomcat "${BASE_DIR}/emails"
 fi
 
 if [ ! -f "${CONFIG_DIR}/ROOT.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
@@ -219,19 +241,21 @@ if [ ! -f "${CONFIG_DIR}/ROOT.xml" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
             "${CONFIG_DIR}/ROOT.xml"
     fi
 
-    chown tomcat:tomcat "${CONFIG_DIR}/ROOT.xml"
+    own tomcat:tomcat "${CONFIG_DIR}/ROOT.xml"
 fi
 
-for directory in "${BASE_DIR}" "${CONFIG_DIR}" "${WEBAPPS_DIR}" "${TOMCAT_DIR}/logs"; do
-    chown -R tomcat:tomcat "${directory}"
-done
+if [ "${IS_ROOT}" -eq 1 ]; then
+    for directory in "${BASE_DIR}" "${CONFIG_DIR}" "${WEBAPPS_DIR}" "${TOMCAT_DIR}/logs"; do
+        chown -R tomcat:tomcat "${directory}"
+    done
+fi
 
 # Generate server.xml from the template, substituting the keystore password.
 # The keystore is recreated on every HTTPS start, so server.xml is regenerated
 # on every start to stay consistent with it.
 sed "s|_KEYSTORE_PASSWORD_|$(escape_xml_sed "${KEYSTORE_PASSWORD}")|g" \
     /opt/hmdm/templates/server_template.xml > "${TOMCAT_DIR}/conf/server.xml"
-chown tomcat:tomcat "${TOMCAT_DIR}/conf/server.xml"
+own tomcat:tomcat "${TOMCAT_DIR}/conf/server.xml"
 
 if [ "${PROTOCOL}" = https ]; then
     if [ "${HTTPS_LETSENCRYPT:-true}" = true ]; then
@@ -285,7 +309,7 @@ if [ "${PROTOCOL}" = https ]; then
         -name tomcat \
         -passout "env:KEYSTORE_PASSWORD"
     mv "${TOMCAT_DIR}/ssl/hmdm.p12.tmp" "${TOMCAT_DIR}/ssl/hmdm.p12"
-    chown tomcat:tomcat "${TOMCAT_DIR}/ssl/hmdm.p12"
+    own tomcat:tomcat "${TOMCAT_DIR}/ssl/hmdm.p12"
     keytool -list \
         -keystore "${TOMCAT_DIR}/ssl/hmdm.p12" \
         -storetype PKCS12 \
@@ -326,8 +350,11 @@ if [ ! -f "${BASE_DIR}/init.sql" ] || [ "${FORCE_RECONFIGURE}" = true ]; then
 
     sed "s|https://h-mdm.com/files/|$(escape_sed_replace "${PUBLIC_PROTOCOL}://${BASE_DOMAIN}/files/")|g" "${INIT_SQL_TMP}" > "${BASE_DIR}/init.sql"
     rm -f "${INIT_SQL_TMP}"
-    chown tomcat:tomcat "${BASE_DIR}/init.sql"
-    chown -R tomcat:tomcat "${BASE_DIR}/files"
+    own tomcat:tomcat "${BASE_DIR}/init.sql"
+    own -R tomcat:tomcat "${BASE_DIR}/files"
 fi
 
-exec gosu tomcat catalina.sh run
+if [ "${IS_ROOT}" -eq 1 ]; then
+    exec gosu tomcat catalina.sh run
+fi
+exec catalina.sh run

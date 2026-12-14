@@ -55,7 +55,7 @@ The Deployment injects the ConfigMap via `envFrom` and each secret via
 
 ### Image
 
-`base/deployment.yaml` uses the dev tag `freepoint360/hmdm:7.06.1.13-ubuntu24-tomcat11`
+`base/deployment.yaml` uses the dev tag `freepoint360/hmdm:7.06.1.14-ubuntu24-tomcat11`
 (matching `.env.example`). For production, set the public image, for example:
 
 ```bash
