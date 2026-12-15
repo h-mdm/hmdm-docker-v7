@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# TLS terminated at the Ingress (cert-manager). The pod keeps PROTOCOL=http and
+# serves plain HTTP on 8080; the Ingress presents the certificate to clients.
+# PUBLIC_PROTOCOL=https makes the pod advertise https:// device URLs despite
+# serving plain HTTP internally.
+#
+#   kubectl apply -k kubernetes/overlays/https-ingress-tls
+resources:
+  - ../../base
+
+patches:
+  - path: ingress-patch.yaml
+  - path: configmap-patch.yaml

@@ -3,4 +3,5 @@ reset-hmdm.sh
 .vscode/
 volumes/*
 lib/*.jar
+k8s.md
 CONTAINER_CONTRACT.md

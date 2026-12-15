@@ -30,7 +30,7 @@
     </appender>
 
     <root>
-        <level value="INFO"/>
+        <level value="_LOG_LEVEL_"/>
         <appender-ref ref="stdout"/>
     </root>
 

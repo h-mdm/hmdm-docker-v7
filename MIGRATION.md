@@ -194,3 +194,21 @@ docker compose logs --tail=200 hmdm
 ```
 
 Verify that the web interface, database connection, existing settings and devices are available. Keep the V5 backup and migration workspace until verification and rollback are no longer required.
+
+## 6. Applying post-migration configuration
+
+`ROOT.xml` is copied from V5 as-is and is **not** regenerated on the first V7
+start. New environment variables added since V5 (SMTP, reverse proxy,
+`PUBLIC_PROTOCOL`, `SECURE_ENROLLMENT`, MQTT port) therefore only take effect
+after you explicitly regenerate the configuration. To do that, back up
+`ROOT.xml`, the emails directory and the installed WAR, set
+`FORCE_RECONFIGURE=true`, restart once, then set `FORCE_RECONFIGURE` back to
+empty.
+
+## 7. Migrating Compose data into Kubernetes PVCs
+
+When moving the migrated Compose volumes into a Kubernetes PVC, keep the owner
+`UID/GID 999` (`tomcat`) and mount `files`, `plugins` and `emails` under the
+same paths (`/usr/local/tomcat/work/...`). Set `fsGroup: 999` in the Pod
+securityContext; on stricter CSI drivers create the subdirectories with a
+non-root initContainer (see `kubernetes/README.md`).

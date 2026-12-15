@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hmdm-config
+  namespace: hmdm
+  labels:
+    app.kubernetes.io/name: hmdm
+    app.kubernetes.io/part-of: hmdm
+data:
+  # URL of the HMDM WAR to install. Required.
+  HMDM_URL: "https://h-mdm.com/files/hmdm-7.06.1-os.war"
+
+  # Optional SHA-256 of the WAR at HMDM_URL. Empty = skip verification. When
+  # set, the entrypoint fails startup (exit code 12) if the download does not
+  # match.
+  # HMDM_URL_SHA256: ""
+
+  # Public hostname used by HMDM (base.url and initial APK URLs). Required.
+  # Must match the Ingress host and resolve to the Ingress/Gateway.
+  BASE_DOMAIN: "hmdm7.free2www.win"
+
+  # PostgreSQL connection. PostgreSQL is managed OUTSIDE these manifests (see
+  # README). Point SQL_HOST at your database Service or host.
+  SQL_HOST: "postgresql"
+  SQL_PORT: "5432"
+  SQL_BASE: "hmdm"
+  SQL_USER: "hmdm"
+
+  # http or https. When TLS is terminated at an Ingress, keep PROTOCOL=http and
+  # use overlays/https-ingress-tls (the pod serves plain HTTP on 8080).
+  PROTOCOL: "http"
+
+  # Public URL scheme reported to devices (base.url, initial APK URLs). Empty =
+  # same as PROTOCOL. Set to https when TLS is terminated at the Ingress while
+  # PROTOCOL stays http (overlays/https-ingress-tls sets this for you).
+  # PUBLIC_PROTOCOL: "https"
+
+  # Kubernetes mode: true = expect split PVC mounts (work/files, work/plugins)
+  # and skip the /etc/hosts update. Keep true for this deployment.
+  K8S_MODE: "true"
+
+  ADMIN_EMAIL: "info@example.com"
+  HMDM_VARIANT: "os"
+  CLIENT_VERSION: "6.42"
+  INSTALL_LANGUAGE: "en"
+
+  # HMDM MQTT endpoint port (binds inside the container).
+  MQTT_PORT: "31000"
+
+  # URL prefix for trusted APK hash caching. Empty defaults to
+  # PUBLIC_PROTOCOL://BASE_DOMAIN (i.e. APKs served by this server).
+  APK_TRUSTED_URL: ""
+
+  # Require device configuration requests to be signed (1) or allow unsigned (0).
+  SECURE_ENROLLMENT: "0"
+
+  # HMDM logging level: INFO (default), DEBUG, WARN, ERROR, TRACE.
+  LOG_LEVEL: "INFO"
+
+  # Trusted reverse-proxy CIDRs (e.g. the Ingress controller's source CIDR) so
+  # HMDM trusts X-Forwarded-For and sees real device IPs. Empty = the proxy
+  # parameters stay commented out in ROOT.xml.
+  PROXY_ADDRESSES: ""
+  PROXY_IP_HEADER: "X-Forwarded-For"
+
+  # SMTP for password recovery. SMTP_HOST empty = SMTP disabled.
+  SMTP_HOST: ""
+  SMTP_PORT: "587"
+  SMTP_SSL: "0"
+  SMTP_STARTTLS: "1"
+  SMTP_USERNAME: ""
+  SMTP_FROM: ""
+
+  # Bounded startup waits (seconds) before the entrypoint fails startup.
+  STARTUP_TIMEOUT_DB: "300"
+  STARTUP_TIMEOUT_CERT: "120"
+
+  # Keep empty in Kubernetes. FORCE_RECONFIGURE=true is destructive (overwrites
+  # ROOT.xml and customized email templates).
+  FORCE_RECONFIGURE: ""

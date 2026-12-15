@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hmdm-config
+  namespace: hmdm
+data:
+  # k3s default pod CIDR. If X-Forwarded-For is not trusted, determine the real
+  # source address from Traefik access logs and add its CIDR.
+  PROXY_ADDRESSES: "10.42.0.0/16"

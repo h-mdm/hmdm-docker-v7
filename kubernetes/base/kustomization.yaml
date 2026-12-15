@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - secret.yaml
+  - configmap.yaml
+  - pvc-files.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+# Single place to change the image tag: `kustomize edit set image
+# freepoint360/hmdm=headwindmdm/hmdm:<tag>`. Keep in sync with Dockerfile and
+# .env.example.
+images:
+  - name: freepoint360/hmdm
+    newName: freepoint360/hmdm
+    newTag: 7.06.1.14-ubuntu24-tomcat11
