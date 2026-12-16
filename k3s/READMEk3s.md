@@ -183,6 +183,51 @@ If HMDM does not become ready, inspect its logs:
 kubectl logs -n hmdm deployment/hmdm
 ```
 
+## Updating the HMDM panel
+
+The HMDM panel can be updated from the administration interface.
+
+1. Sign in to HMDM.
+2. Open the panel update section.
+3. Click **Get update** or **Update**.
+4. Wait until the update has finished downloading completely.
+5. Restart the HMDM Deployment:
+
+   ```bash
+   kubectl rollout restart deployment/hmdm -n hmdm
+   ```
+
+6. Wait until the new Pod is ready:
+
+   ```bash
+   kubectl rollout status deployment/hmdm \
+     -n hmdm \
+     --timeout=20m
+   ```
+
+The downloaded update is stored in the persistent HMDM files volume:
+
+```text
+/usr/local/tomcat/work/files
+```
+
+At startup, the container detects the update manifest, installs the downloaded
+WAR, and starts HMDM with the new panel version. The `hmdm-data` PVC is not
+deleted when the Deployment is restarted.
+
+After the restart:
+
+```bash
+kubectl get pods -n hmdm
+kubectl logs -n hmdm deployment/hmdm
+```
+
+Open the **About** section in HMDM and verify that the panel version has changed.
+
+Do not run `kubectl delete pvc`, change `HMDM_URL`, or set
+`FORCE_RECONFIGURE=true` for a normal panel update. `FORCE_RECONFIGURE` can
+regenerate configuration and overwrite customized email templates.
+
 ## Data and backups
 
 PostgreSQL uses k3s `local-path` storage. HMDM files, plugins, and email
