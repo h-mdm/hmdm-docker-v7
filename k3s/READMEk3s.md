@@ -163,6 +163,9 @@ For example, `https://mdm.example.com/`.
 
 The k3s overlay also exposes MQTT on TCP port 31000. Ensure that this port is
 allowed by the server firewall and hosting provider for enrolled devices.
+The `hmdm-mqtt` Service uses k3s servicelb (klipper), which binds port 31000
+directly on the node via hostPort; the port must also be free (not used by
+another process), not just allowed by the firewall.
 
 Useful status commands:
 

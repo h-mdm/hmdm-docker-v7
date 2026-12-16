@@ -61,6 +61,17 @@ spec:
             - name: postgres
               containerPort: 5432
               protocol: TCP
+          # Make the pod Ready only when PostgreSQL actually accepts
+          # connections, so `kubectl rollout status statefulset/postgresql`
+          # (and the installer) waits past the initial initdb instead of
+          # proceeding the moment the container starts.
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "hmdm", "-d", "hmdm"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
           env:
             - name: POSTGRES_USER
               value: hmdm
